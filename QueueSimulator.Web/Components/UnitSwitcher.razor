@@ -1,0 +1,6 @@
+<div class="unit-switcher" role="group" aria-label="@Label"><span>@Label</span>@foreach(var u in TimeFormat.Units){<button type="button" aria-pressed="@(u==Value)" class="@(u==Value?"selected":"")" @onclick="()=>ValueChanged.InvokeAsync(u)">@TimeFormat.Name(u)</button>}</div>
+@code{
+ [Parameter]public TimeUnit Value{get;set;}
+ [Parameter]public EventCallback<TimeUnit> ValueChanged{get;set;}
+ [Parameter]public string Label{get;set;}="Show times in";
+}

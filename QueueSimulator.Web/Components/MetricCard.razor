@@ -1,0 +1,2 @@
+<article class="metric"><span>@Label</span><strong>@Value</strong><small>@Unit</small>@if(!string.IsNullOrEmpty(Detail)){<em class="conversions">@Detail</em>}</article>
+@code{[Parameter]public string Label{get;set;}="";[Parameter]public string Value{get;set;}="—";[Parameter]public string Unit{get;set;}="";[Parameter]public string? Detail{get;set;}}

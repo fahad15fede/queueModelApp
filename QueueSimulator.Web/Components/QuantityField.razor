@@ -1,0 +1,13 @@
+<label class="field"><span>@Label</span><div class="quantity"><input type="number" step="any" value="@Value?.Value.ToString("R", CultureInfo.InvariantCulture)" @onchange="NumberChanged" aria-label="@Label" /><select value="@(Value?.Unit ?? Unit)" @onchange="UnitChanged" aria-label="@($"{Label} unit")">@foreach(var u in Enum.GetValues<TimeUnit>()){<option value="@u">@UnitLabel(u)</option>}</select></div>
+@if(Value is {} v && double.IsFinite(v.Value)){<small class="conversions">@TimeFormat.All(TimeFormat.ToCanonical(v.Value,v.Unit,Power),Power)</small>}</label>
+@code {
+ [Parameter] public string Label {get;set;}="";
+ [Parameter] public QuantityInputDto? Value {get;set;}
+ [Parameter] public EventCallback<QuantityInputDto?> ValueChanged {get;set;}
+ [Parameter] public int Power {get;set;}=1;
+ private TimeUnit Unit=TimeUnit.Minute;
+ private string UnitLabel(TimeUnit u)=>Power==2?$"{u}²":Power==-1?$"customers/{(u==TimeUnit.Second?"sec":u==TimeUnit.Minute?"min":"hour")}":u.ToString();
+ private Task NumberChanged(ChangeEventArgs e)=>ValueChanged.InvokeAsync(double.TryParse(e.Value?.ToString(),NumberStyles.Float,CultureInfo.InvariantCulture,out var v)?new(v,Value?.Unit??Unit):null);
+ // Changing the unit converts the entered quantity, so 10 Minute becomes 600 Second (same meaning).
+ private async Task UnitChanged(ChangeEventArgs e){var u=Enum.Parse<TimeUnit>(e.Value!.ToString()!);if(Value!=null)await ValueChanged.InvokeAsync(new(Value.Value*Math.Pow(TimeFormat.Factor(Value.Unit)/TimeFormat.Factor(u),Power),u));Unit=u;}
+}

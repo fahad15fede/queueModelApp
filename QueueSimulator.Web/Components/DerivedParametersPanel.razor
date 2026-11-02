@@ -1,0 +1,9 @@
+@if(Resolution is {} r){<details class="derived" open><summary>Resolved parameters · every time unit</summary>@foreach(var process in new[]{r.Arrival,r.Service}){<h4>@(process==r.Arrival?"Arrival":"Service") · @CourseDistributionPolicy.Label(process.Distribution)</h4><div class="table-scroll"><table><thead><tr><th>Value</th><th>Result (s / min / h)</th><th>Source / formula</th></tr></thead><tbody>@foreach(var step in process.Steps){<tr><td>@Name(step.Path)</td><td>@TimeFormat.All(step.Value,Power(step.Path))</td><td><span class="tag">@(step.Supplied?"Input":"Derived")</span> @Formula(step)</td></tr>}</tbody></table></div>}</details>}
+@code{
+ [Parameter]public ResolutionResponse? Resolution{get;set;}
+ private static string Key(string path)=>path.Split('.').Last();
+ // How each value scales with time: durations ×1, variance ×2, rates ×−1, unitless 0.
+ private static int Power(string path)=>Key(path) switch{"rate"=>-1,"variance"=>2,"cv" or "cv2" or "shape"=>0,_=>1};
+ private static string Name(string path){var coefficient=path.StartsWith("arrival.")?"Ca":"Cs";return Key(path) switch{"cv"=>coefficient,"cv2"=>coefficient+"²","variance"=>"Variance (σ²)","sd"=>"SD (σ)","rate"=>path.StartsWith("arrival.")?"Rate λ":"Rate μ","min"=>"Minimum a","max"=>"Maximum b","shape"=>"Shape k","scale"=>"Scale θ",var name=>name};}
+ private static string Formula(DerivationStep step){var c=step.Path.StartsWith("arrival.")?"Ca":"Cs";return step.Formula.Replace("supplied → canonical seconds","you entered it").Replace("CV²",c+"²").Replace("CV",c);}
+}

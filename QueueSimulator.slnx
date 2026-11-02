@@ -1,0 +1,1 @@
+<Solution><Project Path="QueueSimulator.Contracts/QueueSimulator.Contracts.csproj" /><Project Path="QueueSimulator.Core/QueueSimulator.Core.csproj" /><Project Path="QueueSimulator.Web/QueueSimulator.Web.csproj" /><Project Path="QueueSimulator.Api/QueueSimulator.Api.csproj" /><Project Path="QueueSimulator.Tests/QueueSimulator.Tests.csproj" /></Solution>

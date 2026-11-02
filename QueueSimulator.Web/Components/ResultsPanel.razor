@@ -1,0 +1,30 @@
+@{var m=Calculation.Metrics;var r=Calculation.Resolution;}
+<div class="results-title"><div><div class="eyebrow">THE RESULTS</div><h2>@ModelName(r.Model) theory</h2></div><span class="tag">@Calculation.Accuracy</span></div>
+<div class="metrics">
+ <MetricCard Label="Utilization ρ" Value="@Pct(m.Rho)" Unit="of server time busy" />
+ <MetricCard Label="Idle fraction" Value="@Pct(m.IdleFraction)" Unit="of server time idle" />
+ <MetricCard Label="Queue length Lq" Value="@TimeFormat.Number(m.Lq)" Unit="customers waiting" />
+ <MetricCard Label="System size L" Value="@TimeFormat.Number(m.L)" Unit="customers in system" />
+ <MetricCard Label="Waiting time Wq" Value="@TimeFormat.Number(Convert(m.Wq))" Unit="@TimeFormat.Name(Unit).ToLowerInvariant()" Detail="@TimeFormat.All(m.Wq)" />
+ <MetricCard Label="System time W" Value="@TimeFormat.Number(Convert(m.W))" Unit="@TimeFormat.Name(Unit).ToLowerInvariant()" Detail="@TimeFormat.All(m.W)" />
+</div>
+@if(!Calculation.Stable){<p class="notice">ρ ≥ 1: customers arrive at least as fast as they can be served, so the queue grows without limit. Steady-state averages do not exist.</p>}
+else if(r.Model==QueueModel.GG1&&CourseDistributionPolicy.IsMarkovian(r.Arrival.Distribution)){<p class="hint">Poisson/Exponential arrivals also fit the exact M/G/1 formula. The G/G/1 approximation is shown because you selected G/G/1.</p>}
+<h3>Every time value in seconds, minutes and hours</h3>
+<UnitTable Caption="Quantity" Highlight="Unit" Rows="Rows(r,m)" />
+@code{
+ [Parameter,EditorRequired]public CalculationResponse Calculation{get;set;}=default!;[Parameter]public TimeUnit Unit{get;set;}
+ private double? Convert(double? seconds)=>seconds is null?null:TimeFormat.FromCanonical(seconds.Value,Unit);
+ private static string Pct(double? v)=>v.HasValue?(v.Value*100).ToString("0.##",CultureInfo.InvariantCulture)+"%":"—";
+ private static string ModelName(QueueModel m)=>m switch{QueueModel.MM1=>"M/M/1",QueueModel.MG1=>"M/G/1",_=>"G/G/1"};
+ private static IReadOnlyList<UnitRow> Rows(ResolutionResponse r,QueueMetrics m)=>
+ [
+  new("Arrival rate λ",r.Arrival.Rate,-1,"customers arriving"),
+  new("Service rate μ",r.Service.Rate,-1,"customers served while busy"),
+  new("Mean time between arrivals 1/λ",r.Arrival.Mean),
+  new("Mean service time 1/μ",r.Service.Mean),
+  new("Waiting time in queue Wq",m.Wq),
+  new("Time in system W",m.W),
+  new("Throughput",m.Throughput,-1,"= λ when stable"),
+ ];
+}

@@ -1,0 +1,10 @@
+@* Shows each value in seconds, minutes and hours side by side. The selected display unit is highlighted. *@
+<div class="table-scroll unit-table"><table>
+<thead><tr><th>@Caption</th>@foreach(var u in TimeFormat.Units){<th class="@(u==Highlight?"current":"")">@TimeFormat.Name(u)</th>}</tr></thead>
+<tbody>@foreach(var row in Rows){<tr><th>@row.Label@if(row.Note!=null){<small>@row.Note</small>}</th>@foreach(var u in TimeFormat.Units){<td class="@(u==Highlight?"current":"")">@TimeFormat.In(row.Canonical,u,row.Power)</td>}</tr>}</tbody>
+</table></div>
+@code{
+ [Parameter,EditorRequired]public IReadOnlyList<UnitRow> Rows{get;set;}=[];
+ [Parameter]public string Caption{get;set;}="Quantity";
+ [Parameter]public TimeUnit? Highlight{get;set;}
+}
