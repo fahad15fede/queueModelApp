@@ -6,6 +6,14 @@ Modelling & Simulation project (BSCS 6th semester). A C# / ASP.NET Core API with
 - **simulates** a queue customer by customer, **with or without preemptive priority**;
 - draws the **Gantt chart** and **graphs**: waiting time, inter-arrival / arrivals over time, turnaround, and queue length.
 
+**Live:** https://fahad15fede.github.io/queueModelApp/
+
+## Live version (GitHub Pages)
+
+The whole app runs in the browser: `LocalApiHandler` answers the app's `api/...` requests with the same calculator and simulator code, so no server is needed. On every push to `main`, `.github/workflows/pages.yml` runs the tests, publishes the web app, and deploys it to GitHub Pages.
+
+One-time setup (repository owner): **Settings → Pages → Build and deployment → Source: GitHub Actions**, then re-run the "Deploy to GitHub Pages" workflow (Actions tab).
+
 ## Run it
 
 Windows Smart App Control blocks programs built on this PC, so the app is built and run inside Microsoft's .NET 10 SDK container. You need Docker Desktop with "Engine running".
@@ -110,5 +118,5 @@ Each invalid input gets a plain message, and nothing is calculated from it.
     - `SimulationEngine`: the event loop.
     - `TheoryComparer`: compares a simulation with the formulas. It is not shown in the app.
 - **Api:** `/health`, `/api/options`, `/api/resolve`, `/api/calculate`, `/api/simulate`.
-- **Web:** Blazor pages (`Calculator`, `Simulator`, `FormulaGuide`) and components (`GanttChart`, `ColumnChart`, `StepChart`, `ProcessInputForm`, `SimProcessCard`, …).
+- **Web:** Blazor pages (`Calculator`, `Simulator`, `FormulaGuide`), `LocalApiHandler` (runs the calculations in the browser) and components (`GanttChart`, `ColumnChart`, `StepChart`, `ProcessInputForm`, `SimProcessCard`, …).
 - **Tests (xUnit):** formulas, resolution, hand-solved simulation tables, LCG, priority cases, charts, edge cases, the API and UI state.
