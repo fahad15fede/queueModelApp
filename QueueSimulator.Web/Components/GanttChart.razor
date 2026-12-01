@@ -1,0 +1,243 @@
+@* Gantt chart: one row per server, one box per piece of service, hatched boxes where the server is idle.
+   The numbers under each row are the start and end times of the boxes. *@
+
+<div class="gantt-scroll">
+    <svg class="gantt" width="@Width" height="@Height" viewBox="0 0 @Width @Height" role="img" aria-label="Gantt chart: which customer each server serves over time">
+        <defs>
+            <pattern id="gantt-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+                <rect width="6" height="6" class="g-idle-bg" />
+                <line x1="0" y1="0" x2="0" y2="6" class="g-idle-line" />
+            </pattern>
+        </defs>
+
+        @for (int s = 1; s <= Servers; s++)
+        {
+            int server = s;
+            double top = RowTop(server);
+            List<ServiceSegment> boxes = BoxesOf(server);
+
+            <g>
+                @* Server name on the left *@
+                <text x="0" y="@N(top + BarHeight / 2 + 4)" class="g-server">@ServerName(server)</text>
+
+                @* Idle time *@
+                @foreach (Gap gap in IdleGaps(boxes))
+                {
+                    double gapWidth = X(gap.End) - X(gap.Start);
+                    <g>
+                        <rect x="@N(X(gap.Start))" y="@N(top)" width="@N(gapWidth)" height="@BarHeight" class="g-idle">
+                            <title>Idle @F(gap.Start) – @F(gap.End) (@F(gap.End - gap.Start) @UnitPlural)</title>
+                        </rect>
+                        @if (gapWidth >= 34)
+                        {
+                            <g><text x="@N(X(gap.Start) + gapWidth / 2)" y="@N(top + BarHeight / 2 + 4)" class="g-idle-text">idle</text></g>
+                        }
+                    </g>
+                }
+
+                @* One box per piece of service *@
+                @foreach (ServiceSegment box in boxes)
+                {
+                    double boxWidth = X(box.End) - X(box.Start);
+                    <g>
+                        <rect x="@N(X(box.Start))" y="@N(top)" width="@N(boxWidth)" height="@BarHeight" rx="3" class="g-seg @BoxColor(box.Customer)">
+                            <title>@Tooltip(box)</title>
+                        </rect>
+                        @if (box.Preempted)
+                        {
+                            @* Orange edge: the customer was stopped here by a higher priority *@
+                            <rect x="@N(X(box.End) - 3)" y="@N(top)" width="3" height="@BarHeight" class="g-stopped" />
+                        }
+                        @if (boxWidth >= 22)
+                        {
+                            <g><text x="@N(X(box.Start) + boxWidth / 2)" y="@N(top + BarHeight / 2 + 4)" class="g-label">C@(box.Customer)</text></g>
+                        }
+                    </g>
+                }
+
+                @* Start and end times under the row *@
+                @foreach (double time in TimeLabels(boxes))
+                {
+                    <g>
+                        <line x1="@N(X(time))" x2="@N(X(time))" y1="@N(top + BarHeight)" y2="@N(top + BarHeight + 4)" class="g-tick" />
+                        <text x="@N(X(time))" y="@N(top + BarHeight + 16)" class="g-time">@F(time)</text>
+                    </g>
+                }
+            </g>
+        }
+    </svg>
+</div>
+
+<div class="gantt-legend">
+    @if (Priorities == null)
+    {
+        <span><i class="g-key g-seg c0"></i>Busy</span>
+    }
+    else
+    {
+        foreach (int level in PriorityLevels())
+        {
+            <span><i class="g-key g-seg p@(Math.Min(level, 4))"></i>Priority @level</span>
+        }
+    }
+    <span><i class="g-key idle"></i>Idle</span>
+    @if (Segments.Any(box => box.Preempted))
+    {
+        <span><i class="g-key stopped"></i>Preempted</span>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<ServiceSegment> Segments { get; set; } = new List<ServiceSegment>();
+    [Parameter] public int Servers { get; set; } = 1;
+    [Parameter] public double EndTime { get; set; }
+
+    /// <summary>Customer number → priority. Null when the run has no priorities.</summary>
+    [Parameter] public IReadOnlyDictionary<int, int>? Priorities { get; set; }
+
+    [Parameter] public Func<double, string> Format { get; set; } = value => value.ToString("0.##", CultureInfo.InvariantCulture);
+    [Parameter] public string UnitPlural { get; set; } = "minutes";
+
+    /// <summary>A stretch of time when a server is idle.</summary>
+    private sealed record Gap(double Start, double End);
+
+    // Layout in pixels.
+    private const double Left = 78;       // room for the server name
+    private const double Right = 24;
+    private const double TopPadding = 8;
+    private const double BarHeight = 34;
+    private const double RowHeight = 64;
+
+    /// <summary>Pixels per time unit: about 920 px for the whole run, but never less than 5 px per unit (then the chart scrolls).</summary>
+    private double Scale
+    {
+        get
+        {
+            if (EndTime <= 0)
+            {
+                return 1;
+            }
+            return Math.Clamp(920 / EndTime, 5, 60);
+        }
+    }
+
+    private double Width => Math.Ceiling(Left + EndTime * Scale + Right);
+    private double Height => TopPadding + Servers * RowHeight;
+
+    /// <summary>The x position (in pixels) of a time.</summary>
+    private double X(double time)
+    {
+        return Left + time * Scale;
+    }
+
+    private double RowTop(int server)
+    {
+        return TopPadding + (server - 1) * RowHeight;
+    }
+
+    private string ServerName(int server)
+    {
+        return Servers > 1 ? $"Server {server}" : "Server";
+    }
+
+    /// <summary>The service boxes of one server, in time order (boxes of zero length are skipped).</summary>
+    private List<ServiceSegment> BoxesOf(int server)
+    {
+        var boxes = new List<ServiceSegment>();
+        foreach (ServiceSegment box in Segments)
+        {
+            if (box.Server == server && box.End - box.Start > 1e-9)
+            {
+                boxes.Add(box);
+            }
+        }
+        return boxes.OrderBy(box => box.Start).ToList();
+    }
+
+    /// <summary>The gaps between the boxes (and after the last one) when the server is idle.</summary>
+    private List<Gap> IdleGaps(List<ServiceSegment> boxes)
+    {
+        var gaps = new List<Gap>();
+        double time = 0;
+        foreach (ServiceSegment box in boxes)
+        {
+            if (box.Start > time + 1e-9)
+            {
+                gaps.Add(new Gap(time, box.Start));
+            }
+            time = Math.Max(time, box.End);
+        }
+        if (EndTime > time + 1e-9)
+        {
+            gaps.Add(new Gap(time, EndTime));
+        }
+        return gaps;
+    }
+
+    /// <summary>The start and end times of the boxes. A label too close to the previous one is skipped (the end time is always shown).</summary>
+    private List<double> TimeLabels(List<ServiceSegment> boxes)
+    {
+        var times = new List<double> { 0, EndTime };
+        foreach (ServiceSegment box in boxes)
+        {
+            times.Add(box.Start);
+            times.Add(box.End);
+        }
+        times = times.Distinct().OrderBy(time => time).ToList();
+
+        var labels = new List<double>();
+        double lastX = double.NegativeInfinity;
+        for (int i = 0; i < times.Count; i++)
+        {
+            double x = X(times[i]);
+            bool isLast = i == times.Count - 1;
+            if (x - lastX >= 24 || (isLast && x - lastX >= 14))
+            {
+                labels.Add(times[i]);
+                lastX = x;
+            }
+        }
+        return labels;
+    }
+
+    /// <summary>Box colour: by priority when there are priorities, otherwise two shades of blue.</summary>
+    private string BoxColor(int customer)
+    {
+        if (Priorities != null && Priorities.ContainsKey(customer))
+        {
+            return $"p{Math.Min(Priorities[customer], 4)}";
+        }
+        return $"c{customer % 2}";
+    }
+
+    private string Tooltip(ServiceSegment box)
+    {
+        string text = $"C{box.Customer}";
+        if (Priorities != null && Priorities.ContainsKey(box.Customer))
+        {
+            text = text + $" (priority {Priorities[box.Customer]})";
+        }
+        text = text + $": {F(box.Start)} → {F(box.End)} ({F(box.End - box.Start)} {UnitPlural})";
+        if (box.Preempted)
+        {
+            text = text + " · stopped by a higher priority";
+        }
+        return text;
+    }
+
+    private List<int> PriorityLevels()
+    {
+        return Priorities!.Values.Distinct().OrderBy(level => level).ToList();
+    }
+
+    private string F(double value)
+    {
+        return Format(value);
+    }
+
+    /// <summary>A pixel position with at most 2 decimals.</summary>
+    private static string N(double value)
+    {
+        return value.ToString("0.##", CultureInfo.InvariantCulture);
+    }
+}

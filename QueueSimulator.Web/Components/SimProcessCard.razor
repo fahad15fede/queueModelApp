@@ -1,0 +1,60 @@
+@* Distribution and parameters for one simulated process (arrivals or service). Every value is a mean time in the simulation's unit. *@
+<section class="process @(Arrival?"arrival":"service")">
+ <h3>@(Arrival?"Arrivals":"Service") <span class="symbol">@(Arrival?"λ":"μ")</span></h3>
+ <label class="field"><span class="label">Distribution</span>
+  <select value="@Process.Distribution" @onchange="DistributionChanged">@foreach(var d in Distributions){<option value="@d">@Label(d)</option>}</select>
+ </label>
+ @switch(Process.Distribution)
+ {
+  case DistributionKind.Poisson:
+   <label class="field"><span class="label">Mean inter-arrival time λ</span><input type="number" min="0" step="any" @bind="Process.Mean" @bind:event="oninput" @bind:after="Changed" /></label>
+   break;
+  case DistributionKind.Uniform:
+   <div class="field-grid two"><label class="field"><span class="label">a (min)</span><input type="number" min="0" step="any" @bind="Process.Minimum" @bind:event="oninput" @bind:after="Changed" /></label><label class="field"><span class="label">b (max)</span><input type="number" min="0" step="any" @bind="Process.Maximum" @bind:event="oninput" @bind:after="Changed" /></label></div>
+   break;
+  case DistributionKind.Normal:
+   <div class="field-grid two"><label class="field"><span class="label">Mean μ</span><input type="number" min="0" step="any" @bind="Process.Mean" @bind:event="oninput" @bind:after="Changed" /></label><label class="field"><span class="label">Std. dev. σ</span><input type="number" min="0" step="any" @bind="Process.StandardDeviation" @bind:event="oninput" @bind:after="Changed" /></label></div>
+   break;
+  case DistributionKind.Gamma:
+   <div class="field-grid two"><label class="field"><span class="label">Shape k</span><input type="number" min="1" max="50" step="1" @bind="Process.Shape" @bind:event="oninput" @bind:after="Changed" /></label><label class="field"><span class="label">Scale θ</span><input type="number" min="0" step="any" @bind="Process.Scale" @bind:event="oninput" @bind:after="Changed" /></label></div>
+   break;
+  default:
+   <label class="field"><span class="label">@(Arrival?"Mean inter-arrival time":"Mean service time μ")</span><input type="number" min="0" step="any" @bind="Process.Mean" @bind:event="oninput" @bind:after="Changed" /></label>
+   break;
+ }
+ @if(AverageTime is double avg&&avg>0){<p class="hint rate-hint">Mean @N(avg) @Plural(avg) · rate @N(1/avg,3) per @UnitName</p>}
+ <p class="equation small">@Formula</p>
+</section>
+@code{
+ [Parameter,EditorRequired]public SimulationProcessDto Process{get;set;}=new();
+ [Parameter]public bool Arrival{get;set;}
+ [Parameter]public IReadOnlyList<DistributionKind> Distributions{get;set;}=CourseDistributionPolicy.All;
+ /// <summary>The singular time unit, e.g. "minute".</summary>
+ [Parameter]public string UnitName{get;set;}="minute";
+ [Parameter]public EventCallback OnChange{get;set;}
+ /// <summary>The mean time this distribution gives. Every simulator input is a mean time, never a rate.</summary>
+ private double? AverageTime=>Process.Distribution switch
+ {
+  DistributionKind.Uniform=>(Process.Minimum+Process.Maximum)/2,
+  DistributionKind.Gamma=>Process.Shape*Process.Scale,
+  _=>Process.Mean
+ };
+ private string Plural(double v)=>Math.Abs(v-1)<1e-9?UnitName:UnitName+"s";
+ private static string N(double v,int decimals=2)=>Math.Round(v,decimals).ToString(System.Globalization.CultureInfo.InvariantCulture);
+ private Task Changed()=>OnChange.InvokeAsync();
+ private static string Label(DistributionKind d)=>d switch
+ {
+  DistributionKind.Poisson=>"Poisson (table lookup)",
+  DistributionKind.Exponential=>"Exponential",
+  _=>d.ToString()
+ };
+ private string Formula=>Process.Distribution switch
+ {
+  DistributionKind.Poisson=>"x where Lookup(x) ≤ R < Cumulative(x)",
+  DistributionKind.Uniform=>"X = a + (b − a) · R",
+  DistributionKind.Normal=>"X = μ + σ · √(−2 ln R₁) · cos(2π R₂)",
+  DistributionKind.Gamma=>"X = −θ · ln(R₁ · … · Rₖ)",
+  _=>"X = −μ · ln(R)"
+ };
+ private async Task DistributionChanged(ChangeEventArgs e){Process.Distribution=Enum.Parse<DistributionKind>(e.Value!.ToString()!);await Changed();}
+}

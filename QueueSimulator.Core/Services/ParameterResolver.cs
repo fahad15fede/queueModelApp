@@ -2,6 +2,12 @@ using QueueSimulator.Contracts;
 namespace QueueSimulator.Core;
 public sealed class ParameterResolver
 {
+ private static string FieldName(string key)=>key switch
+ {
+  "mean"=>"the mean time","rate"=>"the rate","variance"=>"the variance σ²","sd"=>"the standard deviation σ",
+  "cv"=>"the coefficient of variation","cv2"=>"the squared coefficient of variation","min"=>"minimum a","max"=>"maximum b",
+  "shape"=>"shape k","scale"=>"scale θ",_=>key
+ };
  public static bool Close(double a,double b)=>Math.Abs(a-b)<=1e-14+1e-8*Math.Max(Math.Abs(a),Math.Abs(b));
  public ResolvedProcess Resolve(ProcessInputDto p,string path,List<ValidationIssueDto> issues)
  {
@@ -28,7 +34,9 @@ public sealed class ParameterResolver
   if(p.Distribution!=DistributionKind.Gamma&&(p.Shape!=null||p.Scale!=null))Error("distribution","Shape/scale are only valid for Gamma.");
   bool Has(string key)=>d.ContainsKey(key);double V(string key)=>d[key];
   void Rule(string dest,string formula,Func<double> derive,params string[] needs){if(needs.All(Has))Put(dest,derive(),formula);}
-  for(var i=0;i<12;i++)
+  // a ≥ b is simply wrong input: say so once, instead of deriving a mean from it and reporting the contradictions that follow.
+  var badBounds=p.Distribution==DistributionKind.Uniform&&Has("min")&&Has("max")&&V("min")>=V("max");
+  for(var i=0;i<12&&!badBounds;i++)
   {
    var count=d.Count;
    if(Has("mean")&&V("mean")>0)Rule("rate","rate = 1/mean",()=>1/V("mean"),"mean");
@@ -74,8 +82,14 @@ public sealed class ParameterResolver
    }
    if(d.Count==count)break;
   }
-  foreach(var pair in d)if(pair.Value<0||((pair.Key is "mean" or "rate" or "shape" or "scale")&&pair.Value==0))Error(pair.Key,"Supplied or inferred value is outside its valid domain.");
-  if(p.Distribution==DistributionKind.Uniform&&Has("min")&&Has("max")&&V("min")>=V("max"))Error("min","Uniform needs 0 ≤ minimum < maximum; use Deterministic for equal bounds.");
+  // Plain words: which value, and what it must be (times, rates, k and θ must be above 0; spreads and a may be 0).
+  foreach(var pair in d)
+  {
+   var positive=pair.Key is "mean" or "rate" or "shape" or "scale";
+   if(pair.Value<0||positive&&pair.Value==0)
+    Error(pair.Key,$"{(path=="arrival"?"Arrivals":"Service")}: {FieldName(pair.Key)} must be {(positive?"greater than 0":"0 or more")}.");
+  }
+  if(p.Distribution==DistributionKind.Uniform&&Has("min")&&Has("max")&&V("min")>=V("max"))Error("min",$"{(path=="arrival"?"Arrivals":"Service")}: minimum a must be less than maximum b.");
   if(p.Distribution==DistributionKind.Gamma&&Has("variance")&&V("variance")==0)Error("variance","Gamma requires positive variance; use Deterministic instead.");
   if(p.Distribution==DistributionKind.Normal&&Has("variance")&&V("variance")<=0)Error("variance","Normal requires a positive standard deviation (σ).");
   double? Get(string k)=>d.TryGetValue(k,out var x)?x:null;

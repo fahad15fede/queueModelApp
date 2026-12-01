@@ -44,10 +44,46 @@ public class StateTests
  {
   using var state=State(new());await state.InputsChanged();state.Tab="Working";await state.Calculate();Assert.NotNull(state.Calculation);Assert.Equal("Overview",state.Tab);
  }
- [Fact]public async Task SwitchingToMm1KeepsPoissonButReplacesUniform()
+ [Fact]public async Task SwitchingToMm1ReplacesGeneralWithExponential()
  {
-  using var state=State(new());state.Draft.Model=QueueModel.GG1;state.Draft.Arrival.Distribution=DistributionKind.Poisson;state.Draft.Service.Distribution=DistributionKind.Uniform;
+  using var state=State(new());state.Draft.Model=QueueModel.GG1;state.Draft.Arrival.Distribution=DistributionKind.Uniform;state.Draft.Service.Distribution=DistributionKind.Uniform;
   state.Draft.Model=QueueModel.MM1;await state.InputsChanged();
-  Assert.Equal(DistributionKind.Poisson,state.Draft.Arrival.Distribution);Assert.Equal(DistributionKind.Poisson,state.Draft.Service.Distribution);Assert.True(state.Resolution!.CalculationReady);
+  Assert.Equal(DistributionKind.Exponential,state.Draft.Arrival.Distribution);Assert.Equal(DistributionKind.Exponential,state.Draft.Service.Distribution);Assert.True(state.Resolution!.CalculationReady);
+ }
+ [Fact]public async Task SwitchingToMg1KeepsExponentialArrivalsButReplacesExponentialService()
+ {
+  using var state=State(new());state.Draft.Model=QueueModel.MG1;await state.InputsChanged();
+  Assert.Equal(DistributionKind.Exponential,state.Draft.Arrival.Distribution);Assert.Equal(DistributionKind.Uniform,state.Draft.Service.Distribution);
+  // The service mean 6 becomes a = 3, b = 9 (same average) and the form shows a and b, not a mean.
+  var s=state.Draft.Service;Assert.Null(s.Mean);Assert.Equal(3,s.Minimum!.Value);Assert.Equal(9,s.Maximum!.Value);
+  Assert.Equal(ParameterEntry.Parameters,state.ServiceEntry);Assert.True(state.Resolution!.CalculationReady);Assert.Equal(360,state.Resolution.Service.Mean);
+ }
+ [Fact]public async Task UniformSwitchesBetweenAAndBAndMeanAndSpread()
+ {
+  using var state=State(new());state.Draft.Model=QueueModel.MG1;await state.InputsChanged();
+  var s=state.Draft.Service;s.Minimum=new(4);s.Maximum=new(10);await state.InputsChanged();
+  await state.ChangeEntry(false,ParameterEntry.MeanAndSpread);
+  Assert.Equal(7,s.Mean!.Value);Assert.Equal(3,s.Variance!.Value,10);Assert.Null(s.StandardDeviation);Assert.Null(s.Minimum);Assert.Null(s.Maximum);
+  Assert.True(state.Resolution!.CalculationReady);
+  await state.ChangeEntry(false,ParameterEntry.Parameters);
+  Assert.Equal(4,s.Minimum!.Value,8);Assert.Equal(10,s.Maximum!.Value,8);Assert.Null(s.Mean);Assert.Null(s.Variance);
+ }
+ [Fact]public async Task GammaSwitchesBetweenKAndThetaAndMeanAndSpread()
+ {
+  using var state=State(new());state.Draft.Model=QueueModel.MG1;await state.InputsChanged();
+  await state.SelectDistribution(false,DistributionKind.Gamma);
+  var s=state.Draft.Service;Assert.Equal(2,s.Shape);Assert.Equal(3,s.Scale!.Value);Assert.Null(s.Mean);   // mean 6 kept: k = 2, θ = 3
+  await state.ChangeEntry(false,ParameterEntry.MeanAndSpread);
+  Assert.Equal(6,s.Mean!.Value);Assert.Equal(2,s.Shape);Assert.Null(s.Scale);Assert.True(state.Resolution!.CalculationReady);
+  s.Shape=null;s.Variance=new(12);await state.InputsChanged();                                            // mean 6, σ² 12 → θ = 2, k = 3
+  await state.ChangeEntry(false,ParameterEntry.Parameters);
+  Assert.Equal(3,s.Shape!.Value,8);Assert.Equal(2,s.Scale!.Value,8);Assert.Null(s.Mean);Assert.Null(s.Variance);
+ }
+ [Fact]public async Task BackToExponentialKeepsTheUniformMean()
+ {
+  using var state=State(new());state.Draft.Model=QueueModel.GG1;await state.InputsChanged();
+  var s=state.Draft.Service;s.Minimum=new(2);s.Maximum=new(8);
+  state.Draft.Model=QueueModel.MM1;await state.InputsChanged();
+  Assert.Equal(DistributionKind.Exponential,s.Distribution);Assert.Equal(5,s.Mean!.Value);
  }
 }

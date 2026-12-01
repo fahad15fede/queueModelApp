@@ -1,0 +1,268 @@
+@* Column chart: one column per customer (single or stacked), an optional average line, and a tooltip on hover.
+   Used for the waiting time, inter-arrival time and turnaround time graphs. *@
+@using static QueueSimulator.Web.Services.ChartMath
+
+@if (LegendKeys.Count > 0)
+{
+    <div class="chart-legend">
+        @foreach (ChartKey key in LegendKeys)
+        {
+            <span><i class="key @(key.Line ? "line" : "box") @key.Css"></i>@key.Name</span>
+        }
+    </div>
+}
+
+<div class="chart-plot" @onmouseleave="ClearHover">
+    <svg viewBox="0 0 @W @H" class="chart" role="img" aria-label="@Label">
+
+        @* Horizontal grid lines with their values *@
+        @foreach (double tick in yTicks)
+        {
+            <g>
+                <line x1="@L" x2="@(W - R)" y1="@N(Y(tick))" y2="@N(Y(tick))" class="grid" />
+                <text x="@(L - 8)" y="@N(Y(tick) + 4)" class="tick y">@Format(tick)</text>
+            </g>
+        }
+
+        @* The columns *@
+        @for (int i = 0; i < Data.Count; i++)
+        {
+            ColumnDatum column = Data[i];
+            bool dimmed = hover.HasValue && hover.Value != i;   // fade the other columns while one is hovered
+
+            <g class="@(dimmed ? "dim" : "")">
+                @foreach (ColumnPart part in PartsOf(column, i))
+                {
+                    <path d="@Column(part.X, BarWidth, part.Top, part.Bottom, part.RoundTop)" class="bar @part.Css" />
+                }
+            </g>
+        }
+
+        @* Average line *@
+        @if (Average.HasValue && Average.Value > 0)
+        {
+            double y = Y(Average.Value);
+            <g class="avg">
+                <line x1="@L" x2="@(W - R)" y1="@N(y)" y2="@N(y)" />
+                <text x="@(W - R)" y="@N(y - 5)" class="avg-label">@AverageLabel @Format(Average.Value)</text>
+            </g>
+        }
+
+        @* Axes and titles *@
+        <line x1="@L" x2="@(W - R)" y1="@N(Y(0))" y2="@N(Y(0))" class="axis" />
+        @foreach (int i in XLabelIndexes())
+        {
+            <g><text x="@N(BarX(i) + BarWidth / 2)" y="@(H - B + 16)" class="tick x">@Data[i].Key</text></g>
+        }
+        <text x="@N(L + PlotW / 2)" y="@(H - 4)" class="axis-title">@XTitle</text>
+        <text x="12" y="@N(T + PlotH / 2)" class="axis-title" transform="rotate(-90 12 @N(T + PlotH / 2))">@YTitle</text>
+
+        @* Invisible hover areas, one per customer (wider than the column, so they are easy to hit) *@
+        @for (int i = 0; i < Data.Count; i++)
+        {
+            int index = i;
+            <rect x="@N(L + i * Slot)" y="@T" width="@N(Slot)" height="@PlotH" class="hit" @onmouseenter="() => SetHover(index)" />
+        }
+    </svg>
+
+    @* Tooltip *@
+    @if (hover.HasValue && hover.Value < Data.Count)
+    {
+        ColumnDatum column = Data[hover.Value];
+        double left = (BarX(hover.Value) + BarWidth / 2) / W * 100;
+
+        <div class="chart-tip @(left > 65 ? "left" : "")" style="left:@(N(left))%">
+            <span class="tip-title">@XTitle @column.Key@(column.Note == null ? "" : " · " + column.Note)</span>
+            @if (column.Parts.Count == 1)
+            {
+                <span class="tip-row"><strong>@Format(column.Parts[0]) @Unit</strong> @FirstSeriesName()</span>
+            }
+            else
+            {
+                <span class="tip-row"><strong>@Format(column.Parts.Sum()) @Unit</strong> @TotalName.ToLowerInvariant()</span>
+                @for (int p = 0; p < column.Parts.Count && p < Series.Count; p++)
+                {
+                    <span class="tip-row"><i class="key line @Series[p].Css"></i>@Series[p].Name <strong>@Format(column.Parts[p])</strong></span>
+                }
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<ColumnDatum> Data { get; set; } = new List<ColumnDatum>();
+
+    /// <summary>The stacked parts from bottom to top (one entry for a simple column chart).</summary>
+    [Parameter] public IReadOnlyList<ChartKey> Series { get; set; } = new List<ChartKey>();
+
+    /// <summary>The legend. By default the series, when there are two or more.</summary>
+    [Parameter] public IReadOnlyList<ChartKey>? Legend { get; set; }
+
+    [Parameter] public double? Average { get; set; }
+    [Parameter] public string AverageLabel { get; set; } = "Average";
+    [Parameter] public string TotalName { get; set; } = "Total";
+    [Parameter] public string XTitle { get; set; } = "Customer";
+    [Parameter] public string YTitle { get; set; } = "";
+    [Parameter] public string Unit { get; set; } = "";
+    [Parameter] public string Label { get; set; } = "";
+    [Parameter] public Func<double, string> Format { get; set; } = value => value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>One coloured piece of a column, ready to draw.</summary>
+    private sealed record ColumnPart(double X, double Top, double Bottom, bool RoundTop, string Css);
+
+    // Chart size in SVG units: width, height and the margins left, right, top and bottom.
+    private const double W = 560;
+    private const double H = 240;
+    private const double L = 48;
+    private const double R = 14;
+    private const double T = 16;
+    private const double B = 42;
+    private const double PlotW = W - L - R;
+    private const double PlotH = H - T - B;
+
+    private int? hover;                             // the customer under the mouse (null = none)
+    private List<double> yTicks = new List<double> { 0, 1 };
+    private double yTop = 1;                        // the value at the top of the y axis
+
+    /// <summary>Works out the y axis again whenever new data arrives.</summary>
+    protected override void OnParametersSet()
+    {
+        double highest = Average ?? 0;
+        foreach (ColumnDatum column in Data)
+        {
+            highest = Math.Max(highest, column.Parts.Sum());
+        }
+
+        yTicks = Ticks(highest);
+        yTop = yTicks[yTicks.Count - 1];
+        if (yTop <= 0)
+        {
+            yTop = 1;
+        }
+        hover = null;
+    }
+
+    private IReadOnlyList<ChartKey> LegendKeys
+    {
+        get
+        {
+            if (Legend != null)
+            {
+                return Legend;
+            }
+            if (Series.Count >= 2)
+            {
+                return Series;
+            }
+            return new List<ChartKey>(); // one series needs no legend; the title names it
+        }
+    }
+
+    /// <summary>The y position (in SVG units) of a value.</summary>
+    private double Y(double value)
+    {
+        return T + PlotH - value / yTop * PlotH;
+    }
+
+    /// <summary>The width given to each customer.</summary>
+    private double Slot => Data.Count > 0 ? PlotW / Data.Count : PlotW;
+
+    /// <summary>Thin columns: at most 24 wide, leaving space between them.</summary>
+    private double BarWidth => Math.Max(Math.Min(24, Slot * 0.62), 0.6);
+
+    private double BarX(int index)
+    {
+        return L + index * Slot + (Slot - BarWidth) / 2;
+    }
+
+    /// <summary>The coloured pieces of one column, from the bottom up. Stacked pieces have a 2-unit gap between them.</summary>
+    private List<ColumnPart> PartsOf(ColumnDatum column, int index)
+    {
+        var parts = new List<ColumnPart>();
+        double x = BarX(index);
+        double below = 0;   // total of the parts already drawn under this one
+
+        for (int p = 0; p < column.Parts.Count; p++)
+        {
+            double value = column.Parts[p];
+            if (value <= 0)
+            {
+                continue;
+            }
+
+            double bottom = (p == 0 || below <= 0) ? Y(0) : Y(below) - 2;
+            double top = Y(below + value);
+
+            // Only the top piece gets rounded corners.
+            bool isTopPiece = true;
+            for (int above = p + 1; above < column.Parts.Count; above++)
+            {
+                if (column.Parts[above] > 0)
+                {
+                    isTopPiece = false;
+                }
+            }
+
+            string css;
+            if (column.Parts.Count == 1 && column.Css != null)
+            {
+                css = column.Css;
+            }
+            else if (p < Series.Count)
+            {
+                css = Series[p].Css;
+            }
+            else
+            {
+                css = "s1";
+            }
+
+            if (bottom - top > 0.5)
+            {
+                parts.Add(new ColumnPart(x, top, bottom, isTopPiece, css));
+            }
+            below = below + value;
+        }
+        return parts;
+    }
+
+    /// <summary>Which customer numbers get a label under the axis (about 8 labels at most).</summary>
+    private List<int> XLabelIndexes()
+    {
+        var indexes = new List<int>();
+        if (Data.Count == 0)
+        {
+            return indexes;
+        }
+
+        int step = IntegerStep(Data.Count, 8);
+        int firstKey = Data[0].Key;
+        for (int i = 0; i < Data.Count; i++)
+        {
+            if (i == 0)
+            {
+                indexes.Add(i);
+            }
+            else if (Data[i].Key % step == 0 && Data[i].Key - firstKey >= step * 0.6)
+            {
+                indexes.Add(i);
+            }
+        }
+        return indexes;
+    }
+
+    private string FirstSeriesName()
+    {
+        return Series.Count > 0 ? Series[0].Name.ToLowerInvariant() : "";
+    }
+
+    private void SetHover(int index)
+    {
+        hover = index;
+    }
+
+    private void ClearHover()
+    {
+        hover = null;
+    }
+}

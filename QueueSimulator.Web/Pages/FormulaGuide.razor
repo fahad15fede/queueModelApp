@@ -1,5 +1,45 @@
 @page "/formulas"
-<PageTitle>Formula guide — QueueLab</PageTitle>
-<section class="guide"><div class="eyebrow">THE REFERENCE / 03</div><h1>Understand the numbers.</h1><p class="lead">One server, first come first served, IID durations, independent arrival and service processes. Stable theory requires 0 &lt; ρ &lt; 1.</p><div class="panel"><h2>The common language</h2><table><thead><tr><th>Symbol</th><th>Meaning</th><th>Relationship</th></tr></thead><tbody><tr><td>λ / μ</td><td>Arrival / service rate</td><td>λ = 1/E[A]; μ = 1/E[S]</td></tr><tr><td>ρ</td><td>Server utilization</td><td>λ/μ</td></tr><tr><td>Lq / L</td><td>Mean waiting / system population</td><td>L = λW</td></tr><tr><td>Wq / W</td><td>Mean wait / system duration</td><td>Wq = Lq/λ; W = Wq + 1/μ</td></tr><tr><td>Idle fraction</td><td>Proportion of idle time</td><td>1−ρ; expected idle duration over T is (1−ρ)T</td></tr><tr><td>Ca² / Cs²</td><td>Squared coefficients of variation</td><td>Var(A)/E[A]²; Var(S)/E[S]²</td></tr></tbody></table></div>
-<div class="feature-grid"><article><span class="tag">EXACT</span><h2>M/M/1</h2><p>Exponential interarrival and service durations.</p><p class="formula">Lq = ρ² / (1−ρ)</p></article><article><span class="tag">EXACT</span><h2>M/G/1</h2><p>Exponential interarrival times, general service.</p><p class="formula">Lq = (ρ² + λ² Var(S)) / [2(1−ρ)]</p></article><article><span class="tag">APPROXIMATE</span><h2>G/G/1</h2><p>General arrival and service durations. Supplied course formula.</p><p class="formula">Lq ≈ ρ²(1+Cs²)(Ca²+ρ²Cs²) / [2(1−ρ)(1+ρ²Cs²)]</p></article></div>
-<div class="panel"><h2>Distribution parameters</h2><table><thead><tr><th>Distribution</th><th>Mean</th><th>Variance</th><th>Constraints</th></tr></thead><tbody><tr><td>Poisson (process)</td><td>1/λ between events</td><td>(1/λ)²</td><td>λ customers per time unit; gaps are Exponential; Ca² or Cs² = 1</td></tr><tr><td>Exponential</td><td>1/rate</td><td>mean²</td><td>SD = mean; Ca² or Cs² = 1</td></tr><tr><td>Uniform</td><td>(a+b)/2</td><td>(b−a)²/12</td><td>0 ≤ a &lt; b</td></tr><tr><td>Gamma</td><td>kθ</td><td>kθ²</td><td>k &gt; 0; θ &gt; 0 (scale); Ca² or Cs² = 1/k</td></tr><tr><td>Normal</td><td>mean</td><td>σ²</td><td>σ &gt; 0; formulas use only mean and variance</td></tr></tbody></table><p class="notice">Choices: M/M/1 uses Poisson/Exponential for both processes. M/G/1 uses Poisson/Exponential arrivals with any service distribution. G/G/1 allows any distribution for both. In "Distributions" mode you pick both freely and the model is detected.</p><p>SD = √variance. Ca = SD(A)/E[A]; Cs = SD(S)/E[S]. Ca² = Var(A)/E[A]²; Cs² = Var(S)/E[S]². Uniform inverse: a = mean − √(3 variance), b = mean + √(3 variance). Gamma inverse: k = mean²/variance, θ = variance/mean.</p><p class="notice">Poisson describes how many customers arrive in an interval (rate λ). Exponential describes the time between those arrivals (mean 1/λ). They are two views of the same "M" process, so both give identical results.</p><h3>Units</h3><p>Internally, duration is seconds, variance is seconds², and rate is customers per second. 1 minute = 60 s, 1 hour = 3600 s; 1 minute² = 3600 s²; 6 customers/hour = 0.1 customers/minute. Ca, Cs and Gamma shape have no units. Changing an input unit converts its quantity; changing the display unit only formats the result, and every result is also shown in all three units.</p></div></section>
+<PageTitle>QueueLab — Formulas</PageTitle>
+<section class="band compact"><div class="band-inner"><div class="band-title"><h1>Formulas</h1></div></div></section>
+<section class="guide page">
+<div class="card"><div class="card-head"><h2>Notation</h2></div><div class="card-body"><div class="table-scroll"><table><thead><tr><th>Symbol</th><th>Meaning</th><th>Formula</th></tr></thead><tbody>
+ <tr><td>λ / μ</td><td>Arrival rate / service rate</td><td class="formula">λ = 1/E[A], μ = 1/E[S]</td></tr>
+ <tr><td>c, a, ρ</td><td>Servers, offered load, utilization</td><td class="formula">a = λ/μ, ρ = λ/(cμ)</td></tr>
+ <tr><td>Lq / L</td><td>Mean number in queue / in system</td><td class="formula">L = λW</td></tr>
+ <tr><td>Wq / W</td><td>Mean time in queue / in system</td><td class="formula">Wq = Lq/λ, W = Wq + 1/μ</td></tr>
+ <tr><td>Ca² / Cs²</td><td>Squared coefficients of variation</td><td class="formula">Var(A)/E[A]², Var(S)/E[S]²</td></tr>
+</tbody></table></div></div></div>
+<div class="card"><div class="card-head"><h2>Queue models</h2></div><div class="card-body"><div class="table-scroll"><table><thead><tr><th>Model</th><th>Inter-arrival</th><th>Service</th><th>Lq</th></tr></thead><tbody>
+ <tr><th>M/M/1</th><td>Exponential</td><td>Exponential</td><td class="formula">ρ² / (1 − ρ)</td></tr>
+ <tr><th>M/G/1</th><td>Exponential</td><td>Uniform, Gamma, Normal</td><td class="formula">(ρ² + λ²·Var(S)) / [2(1 − ρ)]</td></tr>
+ <tr><th>G/G/1</th><td>Uniform, Gamma, Normal</td><td>Uniform, Gamma, Normal</td><td class="formula">ρ²(1 + Cs²)(Ca² + ρ²Cs²) / [2(1 − ρ)(1 + ρ²Cs²)]</td></tr>
+ <tr><th>M/M/c</th><td>Exponential</td><td>Exponential</td><td class="formula">P0 · aᶜ ρ / [c!(1 − ρ)²]</td></tr>
+ <tr><th>M/G/c</th><td>Exponential</td><td>Uniform, Gamma, Normal</td><td class="formula">Lq(M/M/c) · (1 + Cs²) / 2</td></tr>
+ <tr><th>G/G/c</th><td>Uniform, Gamma, Normal</td><td>Uniform, Gamma, Normal</td><td class="formula">Lq(M/M/c) · (Ca² + Cs²) / 2</td></tr>
+</tbody></table></div>
+<p class="hint">P0 = 1 / [Σₙ₌₀^(c−1) aⁿ/n! + aᶜ/(c!(1 − ρ))]. Results exist only when ρ &lt; 1.</p></div></div>
+<div class="card"><div class="card-head"><h2>Random times</h2></div><div class="card-body"><div class="table-scroll"><table><thead><tr><th>Distribution</th><th>Random value X</th></tr></thead><tbody>
+ <tr><th>Poisson (λ)</th><td class="formula">x where Lookup(x) ≤ R &lt; Cumulative(x), P(x) = e^−λ λˣ / x!</td></tr>
+ <tr><th>Exponential (μ)</th><td class="formula">X = −μ · ln(R)</td></tr>
+ <tr><th>Uniform (a, b)</th><td class="formula">X = a + (b − a) · R</td></tr>
+ <tr><th>Normal (μ, σ)</th><td class="formula">X = μ + σ · √(−2 ln R₁) · cos(2π R₂)</td></tr>
+ <tr><th>Gamma (k, θ)</th><td class="formula">X = −θ · ln(R₁ · R₂ · … · Rₖ)</td></tr>
+ <tr><th>LCG</th><td class="formula">xᵢ = (a·xᵢ₋₁ + b) mod m, R = xᵢ / m</td></tr>
+</tbody></table></div></div></div>
+<div class="card"><div class="card-head"><h2>Simulation table</h2></div><div class="card-body"><div class="table-scroll"><table><thead><tr><th>Value</th><th>Formula</th></tr></thead><tbody>
+ <tr><th>Arrival</th><td class="formula">previous arrival + inter-arrival (first customer at 0)</td></tr>
+ <tr><th>Turnaround</th><td class="formula">end − arrival</td></tr>
+ <tr><th>Waiting time</th><td class="formula">turnaround − service</td></tr>
+ <tr><th>Response time</th><td class="formula">first start − arrival</td></tr>
+ <tr><th>Utilization (class)</th><td class="formula">busy time ÷ Σ service</td></tr>
+ <tr><th>Utilization (standard)</th><td class="formula">busy time ÷ end time</td></tr>
+ <tr><th>Priority (random)</th><td class="formula">p where Lookup(p) ≤ R &lt; Cumulative(p), 1 = highest</td></tr>
+ <tr><th>Preemptive resume</th><td class="formula">remaining = service − time already served</td></tr>
+</tbody></table></div></div></div>
+<div class="card"><div class="card-head"><h2>Distribution parameters</h2></div><div class="card-body"><div class="table-scroll"><table><thead><tr><th>Distribution</th><th>Mean</th><th>Variance</th><th>Ca² or Cs²</th></tr></thead><tbody>
+ <tr><td>Exponential</td><td class="formula">1/rate</td><td class="formula">mean²</td><td class="formula">1</td></tr>
+ <tr><td>Uniform</td><td class="formula">(a + b)/2</td><td class="formula">(b − a)²/12</td><td class="formula">variance/mean²</td></tr>
+ <tr><td>Gamma</td><td class="formula">kθ</td><td class="formula">kθ²</td><td class="formula">1/k</td></tr>
+ <tr><td>Normal</td><td class="formula">μ</td><td class="formula">σ²</td><td class="formula">σ²/μ²</td></tr>
+</tbody></table></div></div></div>
+</section>

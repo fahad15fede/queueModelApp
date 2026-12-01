@@ -23,7 +23,7 @@ public class InputChoiceTests
   var p=new ProcessInputDto{Mean=new(10),Rate=new(.1)};PrimaryInputSelection.KeepSelected(p,basis);
   if(basis==PrimaryInputBasis.MeanTimes){Assert.Null(p.Rate);Assert.NotNull(p.Mean);}else{Assert.Null(p.Mean);Assert.NotNull(p.Rate);}
  }
- [Theory][InlineData(true,PrimaryInputBasis.MeanTimes,"Mean arrival time","Arrival rate")][InlineData(false,PrimaryInputBasis.MeanTimes,"Mean service time","Service rate")][InlineData(true,PrimaryInputBasis.Rates,"Arrival rate","Mean arrival time")][InlineData(false,PrimaryInputBasis.Rates,"Service rate","Mean service time")]
+ [Theory][InlineData(true,PrimaryInputBasis.MeanTimes,"Mean inter-arrival time","Arrival rate")][InlineData(false,PrimaryInputBasis.MeanTimes,"Mean service time","Service rate")][InlineData(true,PrimaryInputBasis.Rates,"Arrival rate","Mean inter-arrival time")][InlineData(false,PrimaryInputBasis.Rates,"Service rate","Mean service time")]
  public async Task FormRendersOneClearPrimaryField(bool arrival,PrimaryInputBasis basis,string expected,string absent)
  {
   using var services=new ServiceCollection().AddLogging().BuildServiceProvider();await using var renderer=new HtmlRenderer(services,services.GetRequiredService<ILoggerFactory>());
@@ -79,6 +79,6 @@ public class InputChoiceTests
  {
   using var services=new ServiceCollection().AddLogging().BuildServiceProvider();await using var renderer=new HtmlRenderer(services,services.GetRequiredService<ILoggerFactory>());
   var html=await renderer.Dispatcher.InvokeAsync(async ()=>(await renderer.RenderComponentAsync<ProcessInputForm>(ParameterView.FromDictionary(new Dictionary<string,object?>{{nameof(ProcessInputForm.Input),new ProcessInputDto()},{nameof(ProcessInputForm.Arrival),false},{nameof(ProcessInputForm.Basis),PrimaryInputBasis.Rates}}))).ToHtmlString());
-  Assert.Contains("Enter mean time",html);Assert.Contains("Enter rate",html);Assert.Contains("Service rate",html);Assert.DoesNotContain("Mean service time",html);
+  Assert.Contains(">Mean time<",html);Assert.Contains(">Rate ",html);Assert.Contains("Service rate",html);Assert.DoesNotContain("Mean service time",html);
  }
 }

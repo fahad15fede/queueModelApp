@@ -1,0 +1,40 @@
+@* A live picture of the queue: about Lq customers waiting in one line, c servers each filled to ρ. *@
+@{
+ const double cy=100,laneL=70,laneR=480,srvX=560,srvW=110;
+ var shown=Math.Min(Servers,MaxBoxes);var gap=8.0;var boxH=Math.Min(46,(164-(shown-1)*gap)/shown);var top=cy-(shown*boxH+(shown-1)*gap)/2;
+ var waiting=Overloaded?MaxDots:Lq is {} q&&double.IsFinite(q)?(int)Math.Round(q):0;var dots=Math.Min(waiting,MaxDots);
+}
+<figure class="diagram">
+ <svg viewBox="0 0 740 200" role="img" aria-label="@($"About {waiting} customers waiting for {Servers} server{(Servers==1?"":"s")}, each busy {Pct}")">
+  <defs><marker id="qd-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 10 5 0 10z" class="qd-arrowhead" /></marker></defs>
+  <text x="10" y="@(cy-16)" class="qd-small">arrivals λ</text>
+  <line x1="10" y1="@cy" x2="@(laneL-8)" y2="@cy" class="qd-flow" marker-end="url(#qd-arrow)" />
+  <rect x="@laneL" y="@(cy-26)" width="@(laneR-laneL)" height="52" rx="26" class="qd-lane" />
+  @for(var i=0;i<dots;i++){<circle cx="@(laneR-28-i*32)" cy="@cy" r="13" class="qd-customer" />}
+  @if(waiting>MaxDots){<g><text x="@(laneL+16)" y="@(cy+5)" class="qd-more">+@(waiting-MaxDots)</text></g>}
+  <text x="@((laneL+laneR)/2)" y="@(cy+50)" text-anchor="middle" class="qd-label">@WaitingText</text>
+  @for(var s=0;s<shown;s++)
+  {
+   var y=top+s*(boxH+gap);
+   <g>
+   <line x1="@(laneR+4)" y1="@cy" x2="@(srvX-4)" y2="@(y+boxH/2)" class="qd-flow thin" />
+   <rect x="@srvX" y="@y" width="@srvW" height="@boxH" rx="8" class="qd-server" />
+   <rect x="@srvX" y="@y" width="@(srvW*Fill)" height="@boxH" rx="8" class="qd-busy @(Overloaded?"over":"")" />
+   <text x="@(srvX+srvW/2)" y="@(y+boxH/2+5)" text-anchor="middle" class="qd-server-label">Server @(s+1)</text>
+   <line x1="@(srvX+srvW+4)" y1="@(y+boxH/2)" x2="@(srvX+srvW+40)" y2="@cy" class="qd-flow thin" />
+   </g>
+  }
+  <line x1="@(srvX+srvW+40)" y1="@cy" x2="730" y2="@cy" class="qd-flow" marker-end="url(#qd-arrow)" />
+  <g><text x="@(srvX+srvW/2)" y="194" text-anchor="middle" class="qd-small">@(Servers>MaxBoxes?$"+{Servers-MaxBoxes} more · ":"")@Pct busy each</text></g>
+ </svg>
+</figure>
+@code{
+ private const int MaxDots=12,MaxBoxes=6;
+ [Parameter]public int Servers{get;set;}=1;
+ [Parameter]public double? Rho{get;set;}
+ [Parameter]public double? Lq{get;set;}
+ private bool Overloaded=>Rho>=1;
+ private double Fill=>Math.Clamp(Rho??0,0,1);
+ private string Pct=>Rho is {} r?(r*100).ToString("0.#",CultureInfo.InvariantCulture)+"%":"—";
+ private string WaitingText=>Overloaded?"the queue keeps growing":Lq is not {} q?"—":q<.5?$"almost no queue (Lq = {TimeFormat.Number(q)})":$"≈ {TimeFormat.Number(q)} customers waiting (Lq)";
+}

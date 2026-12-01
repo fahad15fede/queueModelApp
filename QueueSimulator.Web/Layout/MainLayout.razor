@@ -1,3 +1,19 @@
 @inherits LayoutComponentBase
-<header><a class="brand" href="/">▥ <span>Queue<span class="accent">Lab</span></span></a><nav aria-label="Main navigation"><NavLink href="/" Match="NavLinkMatch.All">Home</NavLink><NavLink href="calculator">Calculator</NavLink><NavLink href="formulas">Formula guide</NavLink></nav><span class="pill">SINGLE SERVER · FCFS</span></header>
-<main>@Body</main><footer>QueueLab / Learn the theory of a single queue. <span>M/M/1 · M/G/1 · G/G/1 · seconds, minutes and hours</span></footer>
+<header class="topbar">
+    <a class="brand" href="/">
+        @* Logo: two customers waiting in line, then the server. *@
+        <svg class="logo" viewBox="0 0 32 32" aria-hidden="true">
+            <circle cx="4.5" cy="16" r="3.2" class="logo-wait" />
+            <circle cx="11.5" cy="16" r="3.2" class="logo-wait" />
+            <rect x="17.5" y="5" width="13" height="22" rx="3" class="logo-server" />
+            <circle cx="24" cy="16" r="3.6" class="logo-served" />
+        </svg>
+        <span class="brand-name">QueueLab</span>
+    </a>
+    <nav aria-label="Main navigation">
+        <NavLink href="/" Match="NavLinkMatch.All">Calculator</NavLink>
+        <NavLink href="simulator">Simulator</NavLink>
+        <NavLink href="formulas">Formulas</NavLink>
+    </nav>
+</header>
+<main>@Body</main>

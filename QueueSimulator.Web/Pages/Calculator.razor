@@ -1,40 +1,108 @@
+@page "/"
 @page "/calculator"
-@page "/simulator"
 @implements IDisposable
 @inject QueueState State
 @inject ExportService Export
-<PageTitle>Calculator — QueueLab</PageTitle>
-<div class="page-heading"><div><div class="eyebrow">QUEUE CALCULATOR</div><h1>Understand your queue.</h1><p>Enter your arrival and service data, then calculate the queueing-theory results.</p></div></div>
-<div class="simulator-grid">
-<section class="panel configuration" aria-label="Queue configuration">
- <div class="section-title"><h2><span class="step-number">1</span> Set up your queue</h2><span class="tag">ONE SERVER · FIRST COME, FIRST SERVED</span></div>
- <div class="setup-grid"><div class="setup-model"><label class="control-label">Start with</label><div class="segmented" aria-label="Setup mode"><button aria-pressed="@(State.Draft.SetupMode==SetupMode.ModelWise)" class="@(State.Draft.SetupMode==SetupMode.ModelWise?"selected":"")" @onclick="()=>ModeChanged(SetupMode.ModelWise)">Queue model</button><button aria-pressed="@(State.Draft.SetupMode==SetupMode.DistributionWise)" class="@(State.Draft.SetupMode==SetupMode.DistributionWise?"selected":"")" @onclick="()=>ModeChanged(SetupMode.DistributionWise)">Distributions</button></div>
- @if(State.Draft.SetupMode==SetupMode.ModelWise){<label class="field"><span>Queue model</span><select value="@State.Draft.Model" @onchange="ModelChanged">@foreach(var model in Enum.GetValues<QueueModel>()){<option value="@model">@ModelLabel(model)</option>}</select></label>}else{<p class="field-help">Pick any arrival and any service distribution. We choose the model for you: <b>@(State.Resolution is {} res?ModelName(res.Model):"resolving…")</b></p>}
- </div><p class="field-help basis-note">Arrival and service are entered separately: each can be a mean time or a rate, in any time unit. For example, arrivals as 6 customers/hour and service as a 6-minute mean.</p></div>
- <div class="process-grid">
-  <ProcessInputForm Title="Arrival" Arrival="true" Input="State.Draft.Arrival" Resolved="State.Resolution?.Arrival" Basis="State.ArrivalBasis" BasisChanged="@(b=>State.ChangeInputBasis(true,b))" Distributions="@ArrivalDistributions" MarkovOnly="@(ArrivalDistributions.Count<CourseDistributionPolicy.All.Length)" Changed="State.InputsChanged" />
-  <ProcessInputForm Title="Service" Input="State.Draft.Service" Resolved="State.Resolution?.Service" Basis="State.ServiceBasis" BasisChanged="@(b=>State.ChangeInputBasis(false,b))" Distributions="@ServiceDistributions" MarkovOnly="@(ServiceDistributions.Count<CourseDistributionPolicy.All.Length)" Changed="State.InputsChanged" />
+<PageTitle>QueueLab — Calculator</PageTitle>
+<section class="band">
+ <div class="band-inner">
+  <div class="band-title"><h1>Queue calculator</h1></div>
+  <div class="band-controls">
+   <div class="control">
+    <span class="control-label">Model</span>
+    <div class="pills" role="radiogroup" aria-label="Queue model">
+     @foreach(var model in Enum.GetValues<QueueModel>())
+     {
+      var on=!Auto&&State.Draft.Model==model;
+      <button type="button" role="radio" aria-checked="@on" class="@(on?"selected":"")" @onclick="()=>SelectModel(model)">@Name(model)</button>
+     }
+     <button type="button" role="radio" aria-checked="@Auto" class="@(Auto?"selected":"")" title="Detect the model from the chosen distributions" @onclick="SelectAuto">Auto</button>
+    </div>
+   </div>
+   <div class="control">
+    <span class="control-label">Servers c</span>
+    <div class="stepper">
+     <button type="button" aria-label="One server fewer" disabled="@(State.Draft.Servers<=1)" @onclick="()=>SetServers(State.Draft.Servers-1)">−</button>
+     <input @key="serversKey" type="number" min="1" max="@QueueNames.MaxServers" step="1" aria-label="Number of servers" value="@State.Draft.Servers" @onchange="ServersTyped" />
+     <button type="button" aria-label="One server more" disabled="@(State.Draft.Servers>=QueueNames.MaxServers)" @onclick="()=>SetServers(State.Draft.Servers+1)">+</button>
+    </div>
+   </div>
+  </div>
+  @if(Auto){<p class="band-hint">Detected model: @(State.Resolution is {} detected?Name(detected.Model):"…")</p>}
  </div>
- <ValidationSummary Resolution="State.Resolution" Resolving="State.Resolving" Error="@State.Error" />
- <div class="configuration-footer"><div class="main-actions"><button class="button primary" disabled="@(!(State.Resolution?.CalculationReady??false)||State.Calculating)" @onclick="State.Calculate">@(State.Calculating?"Calculating…":"Calculate") <span aria-hidden="true">↗</span></button></div></div>
 </section>
-<section class="panel results" aria-label="Queue results">
- <div class="section-title"><h2><span class="step-number">2</span> Explore your results</h2><UnitSwitcher Value="State.DisplayUnit" ValueChanged="State.SetDisplayUnit" /></div>
- @if(State.Stale){<p class="notice" role="status">Your inputs changed. Calculate again to update these results.</p>}
- <div class="tabs" role="tablist" aria-label="Result views">@foreach(var tab in new[]{"Overview","Working"}){<button role="tab" aria-selected="@(State.Tab==tab)" class="@(State.Tab==tab?"selected":"")" @onclick="()=>State.Tab=tab">@tab</button>}</div>
- @if(State.Calculation is not {} c){<div class="empty"><span class="empty-icon" aria-hidden="true">▥</span><h2>Your results will appear here.</h2><p>Choose <b>Calculate</b> to get ρ, Lq, L, Wq and W. You can switch between seconds, minutes and hours at any time.</p><div class="empty-equation">ARRIVAL <span>WAITING LINE → ONE SERVER</span> DEPARTURE</div></div>}
- else if(State.Tab=="Overview"){<ResultsPanel Calculation="c" Unit="State.DisplayUnit" />}
- else{<h2>How the answer is derived</h2><DerivedParametersPanel Resolution="c.Resolution" /><ol class="working">@foreach(var step in c.Steps){<li>@step</li>}</ol><h3>Results in every time unit</h3><UnitTable Highlight="State.DisplayUnit" Rows="@(new UnitRow[]{new("λ",c.Resolution.Arrival.Rate,-1),new("μ",c.Resolution.Service.Rate,-1),new("Wq",c.Metrics.Wq),new("W",c.Metrics.W)})" /><h3>Assumptions</h3><ul>@foreach(var item in c.Assumptions){<li>@item</li>}</ul>}
- @if(State.Calculation!=null){<div class="exports"><span class="hint">Download results · @(State.Stale?"previous configuration":"current configuration")</span><button @onclick="()=>Export.Json(State)">JSON ↓</button><button @onclick="()=>Export.Summary(State)">Summary CSV ↓</button></div>}
-</section></div>
+
+<div class="page">
+ <div class="inputs-row">
+  <ProcessInputForm Title="Arrivals" Arrival="true" Input="State.Draft.Arrival" Resolved="State.Resolution?.Arrival" Basis="State.ArrivalBasis" BasisChanged="@(b=>State.ChangeInputBasis(true,b))" Entry="State.ArrivalEntry" EntryChanged="@(e=>State.ChangeEntry(true,e))" DistributionSelected="@(d=>State.SelectDistribution(true,d))" Distributions="@ArrivalDistributions" Changed="State.InputsChanged" />
+  <ProcessInputForm Title="Service" Input="State.Draft.Service" Resolved="State.Resolution?.Service" Basis="State.ServiceBasis" BasisChanged="@(b=>State.ChangeInputBasis(false,b))" Entry="State.ServiceEntry" EntryChanged="@(e=>State.ChangeEntry(false,e))" DistributionSelected="@(d=>State.SelectDistribution(false,d))" Distributions="@ServiceDistributions" Changed="State.InputsChanged" />
+ </div>
+
+ <section class="card results" aria-label="Results" aria-live="polite">
+  <div class="results-head">
+   <div><h2>Results @if(ShowResults&&State.Calculation is {} shown){<span class="model-tag">@Name(shown.Resolution.Model,shown.Resolution.Servers)</span>}</h2></div>
+   <div class="results-tools">
+    @if(ShowResults){<div class="tabs" role="tablist" aria-label="Result views">@foreach(var tab in new[]{"Overview","Working"}){<button role="tab" aria-selected="@(State.Tab==tab)" class="@(State.Tab==tab?"selected":"")" @onclick="()=>State.Tab=tab">@tab</button>}</div>}
+    <UnitSwitcher Value="State.DisplayUnit" ValueChanged="State.SetDisplayUnit" Label="Units" />
+   </div>
+  </div>
+
+  @if(State.Error is {} error){<p class="message error" role="alert">@error</p>}
+  else if(State.Resolution is {CalculationReady:false} r&&!State.Resolving)
+  {
+   <div class="message">
+    @if(r.Issues.Count>0){<strong>Check these inputs</strong><ul>@foreach(var issue in r.Issues){<li>@issue.Message</li>}</ul>}
+    else{<strong>A few more values are needed</strong><ul>@foreach(var m in r.MissingAlternatives){<li>@m</li>}</ul>}
+   </div>
+  }
+  else if(State.Calculation is {} c)
+  {
+   <div class="@(Busy?"dim":"")">
+    @if(State.Tab=="Overview")
+    {
+     <div class="overview">
+
+      <ResultsPanel Calculation="c" Unit="State.DisplayUnit" />
+     </div>
+    }
+    else{<div class="working-view"><DerivedParametersPanel Resolution="c.Resolution" /><h3>Steps</h3><ol class="working">@foreach(var step in c.Steps){<li>@step</li>}</ol><h3>Assumptions</h3><ul class="plain">@foreach(var item in c.Assumptions){<li>@item</li>}</ul></div>}
+    <div class="exports"><button class="link" @onclick="()=>Export.Summary(State)">Download CSV</button></div>
+   </div>
+  }
+  else{<p class="hint">Calculating…</p>}
+ </section>
+</div>
 @code{
  [SupplyParameterFromQuery(Name="mode")]public string? Mode{get;set;}
+ private ResolutionResponse? autoCalculatedFor;
  protected override async Task OnInitializedAsync(){State.Changed+=Refresh;if(Mode=="distribution")State.Draft.SetupMode=SetupMode.DistributionWise;await State.Initialize();}
- private void Refresh()=>_ = InvokeAsync(StateHasChanged);
- private static string ModelName(QueueModel m)=>m switch{QueueModel.MM1=>"M/M/1",QueueModel.MG1=>"M/G/1",_=>"G/G/1"};
- private static string ModelLabel(QueueModel m)=>m==QueueModel.MM1?"M/M/1 — Poisson/Exponential arrivals and service":m==QueueModel.MG1?"M/G/1 — Poisson arrivals, any service distribution":"G/G/1 — any arrival and service distributions";
- private async Task ModeChanged(SetupMode mode){State.Draft.SetupMode=mode;State.EnsureDistributionChoices();await State.InputsChanged();}
- private async Task ModelChanged(ChangeEventArgs e){State.Draft.Model=Enum.Parse<QueueModel>(e.Value!.ToString()!);State.EnsureDistributionChoices();await State.InputsChanged();}
+ private void Refresh()=>_ = InvokeAsync(async ()=>{StateHasChanged();await AutoCalculate();});
+ /// <summary>Calculates once for each new, valid resolution, so results follow the inputs without a button.</summary>
+ private async Task AutoCalculate()
+ {
+  if(State.Resolution is not {CalculationReady:true} r||State.Resolving||State.Calculating||ReferenceEquals(r,autoCalculatedFor))return;
+  autoCalculatedFor=r;await State.Calculate();
+ }
+ private bool ShowResults=>State.Error is null&&State.Resolution is not {CalculationReady:false}&&State.Calculation is not null;
+ private bool Busy=>State.Resolving||State.Calculating||State.Stale;
+ private bool Auto=>State.Draft.SetupMode==SetupMode.DistributionWise;
+ private string Name(QueueModel m)=>QueueNames.Model(m,State.Draft.Servers);
+ private static string Name(QueueModel m,int c)=>QueueNames.Model(m,c);
+ private async Task SelectModel(QueueModel model)
+ {
+  if(!Auto&&State.Draft.Model==model)return;
+  State.Draft.SetupMode=SetupMode.ModelWise;State.Draft.Model=model;State.EnsureDistributionChoices();await State.InputsChanged();
+ }
+ private async Task SelectAuto(){if(Auto)return;State.Draft.SetupMode=SetupMode.DistributionWise;State.EnsureDistributionChoices();await State.InputsChanged();}
+ private async Task SetServers(int c){c=Math.Clamp(c,1,QueueNames.MaxServers);if(c==State.Draft.Servers)return;State.Draft.Servers=c;await State.InputsChanged();}
+ /// <summary>A typed value that is not a whole number from 1 to the maximum is corrected; a new key redraws the box with the value really used.</summary>
+ private int serversKey;
+ private Task ServersTyped(ChangeEventArgs e)
+ {
+  var ok=int.TryParse(e.Value?.ToString(),out var typed);var c=ok?Math.Clamp(typed,1,QueueNames.MaxServers):State.Draft.Servers;
+  if(!ok||c!=typed)serversKey++;
+  return SetServers(c);
+ }
  private IReadOnlyList<DistributionKind> ArrivalDistributions=>CourseDistributionPolicy.Allowed(State.Draft.SetupMode,State.Draft.Model,true);
  private IReadOnlyList<DistributionKind> ServiceDistributions=>CourseDistributionPolicy.Allowed(State.Draft.SetupMode,State.Draft.Model,false);
  public void Dispose()=>State.Changed-=Refresh;

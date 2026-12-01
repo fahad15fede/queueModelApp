@@ -1,0 +1,250 @@
+@* Step chart: values that stay the same until they change (for example the queue length over time).
+   Hovering shows the value of every line in that time interval. *@
+@using static QueueSimulator.Web.Services.ChartMath
+
+@if (Series.Count >= 2)
+{
+    <div class="chart-legend">
+        @foreach (StepSeries line in Series)
+        {
+            <span><i class="key line @line.Css"></i>@line.Name</span>
+        }
+    </div>
+}
+
+<div class="chart-plot" @onmouseleave="ClearHover">
+    <svg viewBox="0 0 @W @H" class="chart" role="img" aria-label="@Label">
+
+        @* Horizontal grid lines with their values *@
+        @foreach (double tick in yTicks)
+        {
+            <g>
+                <line x1="@L" x2="@(W - R)" y1="@N(Y(tick))" y2="@N(Y(tick))" class="grid" />
+                <text x="@(L - 8)" y="@N(Y(tick) + 4)" class="tick y">@YFormat(tick)</text>
+            </g>
+        }
+
+        @* Light band over the hovered time interval *@
+        @if (hover.HasValue && hover.Value < times.Count - 1)
+        {
+            double x0 = X(times[hover.Value]);
+            double x1 = X(times[hover.Value + 1]);
+            <rect x="@N(x0)" y="@T" width="@N(Math.Max(x1 - x0, 1))" height="@PlotH" class="hover-band" />
+        }
+
+        @* Light area under the first line *@
+        @if (Area && Series.Count > 0)
+        {
+            <path d="@AreaPath(Series[0])" class="area @Series[0].Css" />
+        }
+
+        @* The lines (the first series is drawn last, so it is on top) *@
+        @for (int i = Series.Count - 1; i >= 0; i--)
+        {
+            <path d="@LinePath(Series[i])" class="step @Series[i].Css" />
+        }
+
+        @* Average line *@
+        @if (Average.HasValue && Average.Value > 0)
+        {
+            double y = Y(Average.Value);
+            <g class="avg">
+                <line x1="@L" x2="@(W - R)" y1="@N(y)" y2="@N(y)" />
+                <text x="@(W - R)" y="@N(y - 5)" class="avg-label">@AverageLabel @Format(Average.Value)</text>
+            </g>
+        }
+
+        @* Axes and titles *@
+        <line x1="@L" x2="@(W - R)" y1="@N(Y(0))" y2="@N(Y(0))" class="axis" />
+        @foreach (double tick in xTicks)
+        {
+            <g><text x="@N(X(tick))" y="@(H - B + 16)" class="tick x">@Format(tick)</text></g>
+        }
+        <text x="@N(L + PlotW / 2)" y="@(H - 4)" class="axis-title">@XTitle</text>
+        <text x="12" y="@N(T + PlotH / 2)" class="axis-title" transform="rotate(-90 12 @N(T + PlotH / 2))">@YTitle</text>
+
+        @* Invisible hover areas, one per time interval *@
+        @for (int i = 0; i < times.Count - 1; i++)
+        {
+            int index = i;
+            double x0 = X(times[i]);
+            double x1 = X(times[i + 1]);
+            <rect x="@N(x0)" y="@T" width="@N(Math.Max(x1 - x0, 0.5))" height="@PlotH" class="hit" @onmouseenter="() => SetHover(index)" />
+        }
+    </svg>
+
+    @* Tooltip *@
+    @if (hover.HasValue && hover.Value < times.Count - 1)
+    {
+        double from = times[hover.Value];
+        double to = times[hover.Value + 1];
+        double left = (X(from) + X(to)) / 2 / W * 100;
+
+        <div class="chart-tip @(left > 65 ? "left" : "")" style="left:@(N(left))%">
+            <span class="tip-title">@Format(from) – @Format(to) @Unit</span>
+            @foreach (StepSeries line in Series)
+            {
+                <span class="tip-row"><i class="key line @line.Css"></i>@line.Name <strong>@YFormat(ValueAt(line, from))</strong></span>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<StepSeries> Series { get; set; } = new List<StepSeries>();
+    [Parameter] public double XMax { get; set; }
+
+    /// <summary>Draw a light area under the first line.</summary>
+    [Parameter] public bool Area { get; set; }
+
+    [Parameter] public double? Average { get; set; }
+    [Parameter] public string AverageLabel { get; set; } = "Average";
+    [Parameter] public string XTitle { get; set; } = "Time";
+    [Parameter] public string YTitle { get; set; } = "";
+    [Parameter] public string Unit { get; set; } = "";
+    [Parameter] public string Label { get; set; } = "";
+    [Parameter] public Func<double, string> Format { get; set; } = value => value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+    [Parameter] public Func<double, string> YFormat { get; set; } = value => value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+
+    // Chart size in SVG units: width, height and the margins left, right, top and bottom.
+    private const double W = 560;
+    private const double H = 240;
+    private const double L = 48;
+    private const double R = 14;
+    private const double T = 16;
+    private const double B = 42;
+    private const double PlotW = W - L - R;
+    private const double PlotH = H - T - B;
+
+    private int? hover;                                  // the hovered time interval (null = none)
+    private List<double> yTicks = new List<double> { 0, 1 };
+    private double yTop = 1;
+    private List<double> xTicks = new List<double>();
+    private List<double> times = new List<double>();    // every time a line changes, plus 0 and the end
+
+    private double EndTime => XMax > 0 ? XMax : 1;
+
+    /// <summary>Works out the axes and hover intervals again whenever new data arrives.</summary>
+    protected override void OnParametersSet()
+    {
+        // Y axis: counts are whole numbers, so whole-number steps.
+        double highest = Average ?? 0;
+        foreach (StepSeries line in Series)
+        {
+            foreach (var point in line.Points)
+            {
+                highest = Math.Max(highest, point.Y);
+            }
+        }
+
+        int yStep = IntegerStep(Math.Max(highest, 1), 4);
+        yTicks = new List<double>();
+        int value = 0;
+        while (true)
+        {
+            yTicks.Add(value);
+            if (value >= highest)
+            {
+                break;
+            }
+            value = value + yStep;
+        }
+        yTop = yTicks[yTicks.Count - 1];
+        if (yTop <= 0)
+        {
+            yTop = 1;
+        }
+
+        // X axis: round time steps.
+        double xStep = NiceStep(EndTime, 6);
+        xTicks = new List<double>();
+        for (double tick = 0; tick <= EndTime + 1e-9; tick = tick + xStep)
+        {
+            xTicks.Add(Math.Round(tick, 10));
+        }
+
+        // Hover intervals.
+        var allTimes = new List<double> { 0, EndTime };
+        foreach (StepSeries line in Series)
+        {
+            foreach (var point in line.Points)
+            {
+                if (point.X <= EndTime)
+                {
+                    allTimes.Add(point.X);
+                }
+            }
+        }
+        times = allTimes.Distinct().OrderBy(time => time).ToList();
+
+        hover = null;
+    }
+
+    private double X(double time)
+    {
+        double t = Math.Clamp(time, 0, EndTime);
+        return L + t / EndTime * PlotW;
+    }
+
+    private double Y(double value)
+    {
+        return T + PlotH - value / yTop * PlotH;
+    }
+
+    /// <summary>The value of a line at a given time (the last point at or before that time).</summary>
+    private static double ValueAt(StepSeries line, double time)
+    {
+        double value = 0;
+        foreach (var point in line.Points)
+        {
+            if (point.X <= time + 1e-9)
+            {
+                value = point.Y;
+            }
+            else
+            {
+                break;
+            }
+        }
+        return value;
+    }
+
+    /// <summary>The SVG path of a step line: across (H) to the next time, then up or down (V) to the new value.</summary>
+    private string LinePath(StepSeries line)
+    {
+        if (line.Points.Count == 0)
+        {
+            return "";
+        }
+
+        var path = new System.Text.StringBuilder();
+        path.Append($"M{N(X(line.Points[0].X))} {N(Y(line.Points[0].Y))}");
+        for (int i = 1; i < line.Points.Count; i++)
+        {
+            path.Append($"H{N(X(line.Points[i].X))}");
+            path.Append($"V{N(Y(line.Points[i].Y))}");
+        }
+        path.Append($"H{N(X(EndTime))}");
+        return path.ToString();
+    }
+
+    /// <summary>The line path closed down to the axis, for the light area.</summary>
+    private string AreaPath(StepSeries line)
+    {
+        if (line.Points.Count == 0)
+        {
+            return "";
+        }
+        return LinePath(line) + $"V{N(Y(0))}H{N(X(line.Points[0].X))}Z";
+    }
+
+    private void SetHover(int index)
+    {
+        hover = index;
+    }
+
+    private void ClearHover()
+    {
+        hover = null;
+    }
+}

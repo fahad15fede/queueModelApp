@@ -24,7 +24,12 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
   using var response=await http.PostAsJsonAsync("/api/calculate",req,Json);Assert.Equal(HttpStatusCode.OK,response.StatusCode);
   var c=await response.Content.ReadFromJsonAsync<CalculationResponse>(Json);Assert.Equal(QueueModel.MG1,c!.Resolution.Model);Assert.Equal(.6,c.Metrics.Rho!.Value,8);
  }
- [Fact]public async Task SimulationEndpointRemoved(){using var response=await http.PostAsJsonAsync("/api/simulate",new CalculateRequest(),Json);Assert.NotEqual(HttpStatusCode.OK,response.StatusCode);}
+ [Fact]public async Task SimulateEndpointReturnsTheTable()
+ {
+  var req=new SimulationRequest{Model=QueueModel.MG1,Customers=5,Arrival=new(){Mean=10},Service=new(){Distribution=DistributionKind.Uniform,Minimum=4,Maximum=8}};
+  using var response=await http.PostAsJsonAsync("/api/simulate",req,Json);Assert.Equal(HttpStatusCode.OK,response.StatusCode);
+  var r=await response.Content.ReadFromJsonAsync<SimulationResponse>(Json);Assert.Empty(r!.Issues);Assert.Equal(5,r.Rows.Count);Assert.NotNull(r.Summary);
+ }
  [Fact]public async Task MissingInputReturnsPartialResolution(){using var response=await http.PostAsJsonAsync("/api/resolve",new ResolveRequest(),Json);Assert.Equal(HttpStatusCode.OK,response.StatusCode);var r=await response.Content.ReadFromJsonAsync<ResolutionResponse>(Json);Assert.False(r!.CalculationReady);}
  [Fact]public async Task InvalidCalculation422(){using var response=await http.PostAsJsonAsync("/api/calculate",new CalculateRequest(),Json);Assert.Equal(HttpStatusCode.UnprocessableEntity,response.StatusCode);}
  [Fact]public async Task MalformedBody400(){using var response=await http.PostAsync("/api/resolve",new StringContent("{ broken",System.Text.Encoding.UTF8,"application/json"));Assert.Equal(HttpStatusCode.BadRequest,response.StatusCode);}

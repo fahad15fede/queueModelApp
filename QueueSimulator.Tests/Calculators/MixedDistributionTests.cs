@@ -23,30 +23,50 @@ public class MixedDistributionTests
   var r=new ConfigurationValidator().Resolve(new(){Model=QueueModel.MM1,Arrival=new(){Mean=new(10)},Service=new(){Distribution=DistributionKind.Uniform,Minimum=new(4),Maximum=new(8)}});
   Assert.False(r.CalculationReady);Assert.Contains(r.Issues,i=>i.Path=="service.distribution"&&i.Message.Contains("M/G/1"));
  }
- [Theory]
- [InlineData(DistributionKind.Uniform,DistributionKind.Exponential,QueueModel.GG1)]
- [InlineData(DistributionKind.Gamma,DistributionKind.Poisson,QueueModel.GG1)]
- [InlineData(DistributionKind.Poisson,DistributionKind.Normal,QueueModel.MG1)]
- [InlineData(DistributionKind.Exponential,DistributionKind.Poisson,QueueModel.MM1)]
- public void DistributionModeAllowsAnyCombination(DistributionKind arrival,DistributionKind service,QueueModel expected)
+ private static ProcessInputDto P(DistributionKind d,double mean)=>d switch
  {
-  static ProcessInputDto P(DistributionKind d,double mean)=>d switch
-  {
-   DistributionKind.Uniform=>new(){Distribution=d,Minimum=new(mean-2),Maximum=new(mean+2)},
-   DistributionKind.Gamma=>new(){Distribution=d,Mean=new(mean),Variance=new(4)},
-   DistributionKind.Normal=>new(){Distribution=d,Mean=new(mean),StandardDeviation=new(1)},
-   _=>new(){Distribution=d,Mean=new(mean)}
-  };
+  DistributionKind.Uniform=>new(){Distribution=d,Minimum=new(mean-2),Maximum=new(mean+2)},
+  DistributionKind.Gamma=>new(){Distribution=d,Mean=new(mean),Variance=new(4)},
+  DistributionKind.Normal=>new(){Distribution=d,Mean=new(mean),StandardDeviation=new(1)},
+  _=>new(){Distribution=d,Mean=new(mean)}
+ };
+ [Theory]
+ [InlineData(DistributionKind.Uniform,DistributionKind.Normal,QueueModel.GG1)]
+ [InlineData(DistributionKind.Gamma,DistributionKind.Uniform,QueueModel.GG1)]
+ [InlineData(DistributionKind.Poisson,DistributionKind.Normal,QueueModel.MG1)]
+ [InlineData(DistributionKind.Exponential,DistributionKind.Gamma,QueueModel.MG1)]
+ [InlineData(DistributionKind.Exponential,DistributionKind.Poisson,QueueModel.MM1)]
+ public void DistributionModeDetectsTheCourseModel(DistributionKind arrival,DistributionKind service,QueueModel expected)
+ {
   var c=Calc(new(){SetupMode=SetupMode.DistributionWise,Arrival=P(arrival,10),Service=P(service,6)});
   Assert.Equal(expected,c.Resolution.Model);Assert.Equal(.6,c.Metrics.Rho!.Value,10);
+ }
+ [Theory][InlineData(DistributionKind.Uniform)][InlineData(DistributionKind.Gamma)][InlineData(DistributionKind.Normal)]
+ public void DistributionModeRejectsGeneralArrivalsWithExponentialService(DistributionKind arrival)
+ {
+  var r=new ConfigurationValidator().Resolve(new(){SetupMode=SetupMode.DistributionWise,Arrival=P(arrival,10),Service=P(DistributionKind.Exponential,6)});
+  Assert.False(r.CalculationReady);Assert.Contains(r.Issues,i=>i.Path=="service.distribution"&&i.Message.Contains("G/M/1"));
  }
  [Fact]public void PolicyChoices()
  {
   Assert.Equal(CourseDistributionPolicy.Markovian,CourseDistributionPolicy.Allowed(SetupMode.ModelWise,QueueModel.MM1,true));
   Assert.Equal(CourseDistributionPolicy.Markovian,CourseDistributionPolicy.Allowed(SetupMode.ModelWise,QueueModel.MM1,false));
   Assert.Equal(CourseDistributionPolicy.Markovian,CourseDistributionPolicy.Allowed(SetupMode.ModelWise,QueueModel.MG1,true));
-  Assert.Equal(CourseDistributionPolicy.All,CourseDistributionPolicy.Allowed(SetupMode.ModelWise,QueueModel.MG1,false));
-  Assert.Equal(CourseDistributionPolicy.All,CourseDistributionPolicy.Allowed(SetupMode.ModelWise,QueueModel.GG1,true));
+  Assert.Equal(CourseDistributionPolicy.General,CourseDistributionPolicy.Allowed(SetupMode.ModelWise,QueueModel.MG1,false));
+  Assert.Equal(CourseDistributionPolicy.General,CourseDistributionPolicy.Allowed(SetupMode.ModelWise,QueueModel.GG1,true));
+  Assert.Equal(CourseDistributionPolicy.General,CourseDistributionPolicy.Allowed(SetupMode.ModelWise,QueueModel.GG1,false));
   Assert.Equal(CourseDistributionPolicy.All,CourseDistributionPolicy.Allowed(SetupMode.DistributionWise,QueueModel.MM1,false));
+  Assert.Equal([DistributionKind.Exponential],CourseDistributionPolicy.Markovian);
+  Assert.DoesNotContain(DistributionKind.Exponential,CourseDistributionPolicy.General);
+ }
+ [Fact]public void Mg1RejectsExponentialService()
+ {
+  var r=new ConfigurationValidator().Resolve(new(){Model=QueueModel.MG1,Arrival=new(){Mean=new(10)},Service=new(){Distribution=DistributionKind.Exponential,Mean=new(6)}});
+  Assert.False(r.CalculationReady);Assert.Contains(r.Issues,i=>i.Path=="service.distribution");
+ }
+ [Fact]public void Mg1RejectsGeneralArrivals()
+ {
+  var r=new ConfigurationValidator().Resolve(new(){Model=QueueModel.MG1,Arrival=new(){Distribution=DistributionKind.Uniform,Minimum=new(8),Maximum=new(12)},Service=new(){Distribution=DistributionKind.Uniform,Minimum=new(4),Maximum=new(8)}});
+  Assert.False(r.CalculationReady);Assert.Contains(r.Issues,i=>i.Path=="arrival.distribution");
  }
 }

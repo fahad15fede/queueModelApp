@@ -1,51 +1,65 @@
-<section class="process"><div class="section-title"><h3>@Title</h3><span>@(Arrival?"λ":"μ")</span></div><label class="field"><span>Distribution</span><select value="@Input.Distribution" @onchange="DistributionChanged">@foreach(var d in Distributions){<option value="@d">@CourseDistributionPolicy.Label(d)</option>}</select></label>
-@if(MarkovOnly){<p class="field-help">Your queue model needs an "M" (memoryless) process here: Poisson or Exponential. They are the same thing seen two ways.</p>}
-<div class="primary-quantity">
-<div class="segmented basis-toggle" role="group" aria-label="@(Arrival?"Enter arrivals as":"Enter service as")"><button type="button" aria-pressed="@(Basis==PrimaryInputBasis.MeanTimes)" class="@(Basis==PrimaryInputBasis.MeanTimes?"selected":"")" @onclick="()=>BasisChanged.InvokeAsync(PrimaryInputBasis.MeanTimes)">Enter mean time</button><button type="button" aria-pressed="@(Basis==PrimaryInputBasis.Rates)" class="@(Basis==PrimaryInputBasis.Rates?"selected":"")" @onclick="()=>BasisChanged.InvokeAsync(PrimaryInputBasis.Rates)">Enter rate @(Arrival?"λ":"μ")</button></div>
-@if(Basis==PrimaryInputBasis.MeanTimes)
+<section class="process @(Arrival?"arrival":"service")">
+<h3>@Title <span class="symbol">@(Arrival?"λ":"μ")</span></h3>
+<label class="field"><span class="label">Distribution</span><select value="@Input.Distribution" @onchange="DistributionChanged">@foreach(var d in Distributions){<option value="@d">@CourseDistributionPolicy.Label(d)</option>}</select></label>
+@if(UsesParameters)
 {
- <QuantityField Label="@(Arrival?"Mean arrival time":"Mean service time")" Value="Input.Mean" ValueChanged="MeanChanged" />
- <p class="field-help">@(Arrival?"Average time between two arriving customers.":"Average time needed to serve one customer.")</p>
+ <div class="field given-as">
+  <span class="label">Given in the question</span>
+  <div class="segmented" role="radiogroup" aria-label="@(Arrival?"Arrivals given as":"Service given as")">
+   <button type="button" role="radio" aria-checked="@(!ByMean)" class="@(!ByMean?"selected":"")" @onclick="()=>EntryChanged.InvokeAsync(ParameterEntry.Parameters)">@(Uniform?"a and b":"k and θ")</button>
+   <button type="button" role="radio" aria-checked="@ByMean" class="@(ByMean?"selected":"")" @onclick="()=>EntryChanged.InvokeAsync(ParameterEntry.MeanAndSpread)">Mean and spread</button>
+  </div>
+ </div>
 }
-else
+@if(!UsesParameters||ByMean)
 {
- <QuantityField Label="@(Arrival?"Arrival rate (λ)":"Service rate (μ)")" Power="-1" Value="Input.Rate" ValueChanged="RateChanged" />
- <p class="field-help">@(Arrival?"Average number of customers arriving per selected time unit.":"Average number of customers the server can serve per selected time unit.")</p>
+ <div class="field">
+  <div class="label-row"><span class="label">@PrimaryLabel</span>
+   <div class="segmented small" role="group" aria-label="@(Arrival?"Enter arrivals as":"Enter service as")"><button type="button" aria-pressed="@(Basis==PrimaryInputBasis.MeanTimes)" class="@(Basis==PrimaryInputBasis.MeanTimes?"selected":"")" @onclick="()=>BasisChanged.InvokeAsync(PrimaryInputBasis.MeanTimes)">Mean time</button><button type="button" aria-pressed="@(Basis==PrimaryInputBasis.Rates)" class="@(Basis==PrimaryInputBasis.Rates?"selected":"")" @onclick="()=>BasisChanged.InvokeAsync(PrimaryInputBasis.Rates)">Rate @(Arrival?"λ":"μ")</button></div>
+  </div>
+  @if(Basis==PrimaryInputBasis.MeanTimes){<QuantityField Label="@PrimaryLabel" HideLabel="true" Value="Input.Mean" ValueChanged="MeanChanged" />}
+  else{<QuantityField Label="@PrimaryLabel" HideLabel="true" Power="-1" Value="Input.Rate" ValueChanged="RateChanged" />}
+ </div>
 }
-</div>
-@if(Input.Distribution==DistributionKind.Poisson)
+@if(Uniform)
 {
- <p class="field-help">@(Arrival?"Poisson arrivals: on average λ customers arrive per time unit, so the time between arrivals is Exponential with mean 1/λ.":"Poisson service: a busy server completes on average μ customers per time unit, so each service time is Exponential with mean 1/μ.") Variance and @(Arrival?"Ca²":"Cs²") = 1 are derived automatically.</p>
+ if(!ByMean)
+ {
+  <div class="field-grid"><QuantityField Label="Minimum a" Value="Input.Minimum" ValueChanged="@(async v=>{Input.Minimum=v;await Changed.InvokeAsync();})" /><QuantityField Label="Maximum b" Value="Input.Maximum" ValueChanged="@(async v=>{Input.Maximum=v;await Changed.InvokeAsync();})" /></div>
+  <p class="derived">@Derived()</p>
+ }
+ else
+ {
+  <div class="field-grid">
+   <QuantityField Label="Standard deviation (σ)" Value="Input.StandardDeviation" ValueChanged="@(async v=>{Input.StandardDeviation=v;await Changed.InvokeAsync();})" />
+   <QuantityField Label="Variance (σ²)" Power="2" Value="Input.Variance" ValueChanged="@(async v=>{Input.Variance=v;await Changed.InvokeAsync();})" />
+  </div>
+  <details class="more"><summary>Or give @(Arrival?"Ca":"Cs") instead</summary><div class="field-grid">
+   <label class="field"><span class="label">@(Arrival?"Ca":"Cs")</span><input type="number" step="any" value="@Input.Cv" @onchange="@(e=>ScalarChanged(e,"cv"))" /></label>
+   <label class="field"><span class="label">@(Arrival?"Ca²":"Cs²")</span><input type="number" step="any" value="@Input.CvSquared" @onchange="@(e=>ScalarChanged(e,"cv2"))" /></label>
+  </div></details>
+ }
 }
-@if(Input.Distribution==DistributionKind.Exponential)
-{
- <p class="field-help">Exponential times: SD = mean and @(Arrival?"Ca²":"Cs²") = 1 are derived automatically.</p>
-}
-@if(Input.Distribution==DistributionKind.Uniform){<div class="field-grid"><QuantityField Label="Minimum a" Value="Input.Minimum" ValueChanged="@(async v=>{Input.Minimum=v;await Changed.InvokeAsync();})" /><QuantityField Label="Maximum b" Value="Input.Maximum" ValueChanged="@(async v=>{Input.Maximum=v;await Changed.InvokeAsync();})" /></div>}
 @if(Input.Distribution==DistributionKind.Gamma)
 {
- <div class="field-grid"><label class="field"><span>Shape k (unitless)</span><input type="number" step="any" value="@Input.Shape" @onchange="@(e=>ScalarChanged(e,"shape"))" /></label><QuantityField Label="Scale θ" Value="Input.Scale" ValueChanged="@(async v=>{Input.Scale=v;await Changed.InvokeAsync();})" /><QuantityField Label="Variance (σ²)" Power="2" Value="Input.Variance" ValueChanged="@(async v=>{Input.Variance=v;await Changed.InvokeAsync();})" /></div>
- <p class="field-help">Enter k and θ, or a mean/rate with variance. Other sufficient combinations work too; extra values must agree.</p>
+ if(!ByMean)
+ {
+  <div class="field-grid"><label class="field"><span class="label">Shape k</span><input type="number" step="any" value="@Input.Shape" @onchange="@(e=>ScalarChanged(e,"shape"))" /></label><QuantityField Label="Scale θ" Value="Input.Scale" ValueChanged="@(async v=>{Input.Scale=v;await Changed.InvokeAsync();})" /></div>
+  <p class="derived">@Derived()</p>
+ }
+ else
+ {
+  <div class="field-grid">
+   <label class="field"><span class="label">Shape k</span><input type="number" step="any" value="@Input.Shape" @onchange="@(e=>ScalarChanged(e,"shape"))" /></label>
+   <QuantityField Label="Variance (σ²)" Power="2" Value="Input.Variance" ValueChanged="@(async v=>{Input.Variance=v;await Changed.InvokeAsync();})" />
+   <QuantityField Label="Standard deviation (σ)" Value="Input.StandardDeviation" ValueChanged="@(async v=>{Input.StandardDeviation=v;await Changed.InvokeAsync();})" />
+  </div>
+  <p class="hint">Enter one of k, σ² or σ.</p>
+ }
 }
 @if(Input.Distribution==DistributionKind.Normal)
 {
  <div class="field-grid"><QuantityField Label="Variance (σ²)" Power="2" Value="Input.Variance" ValueChanged="@(async v=>{Input.Variance=v;await Changed.InvokeAsync();})" /><QuantityField Label="Standard deviation (σ)" Value="Input.StandardDeviation" ValueChanged="@(async v=>{Input.StandardDeviation=v;await Changed.InvokeAsync();})" /></div>
- <p class="field-help">Enter variance or standard deviation, or both if they agree. Variance = σ². The formulas only use the mean and variance.</p>
-}
-@if(Input.Distribution==DistributionKind.Uniform)
-{
- <details><summary>Optional spread inputs</summary><p class="hint">Bounds a and b already determine the spread. Use these only if your question gives them instead.</p><div class="field-grid">
- <QuantityField Label="Variance (σ²)" Power="2" Value="Input.Variance" ValueChanged="@(async v=>{Input.Variance=v;await Changed.InvokeAsync();})" />
- <QuantityField Label="Standard deviation (σ)" Value="Input.StandardDeviation" ValueChanged="@(async v=>{Input.StandardDeviation=v;await Changed.InvokeAsync();})" />
- <label class="field"><span>@(Arrival?"Ca (arrival coefficient)":"Cs (service coefficient)")</span><input type="number" step="any" value="@Input.Cv" @onchange="@(e=>ScalarChanged(e,"cv"))" /></label>
- <label class="field"><span>@(Arrival?"Ca²":"Cs²")</span><input type="number" step="any" value="@Input.CvSquared" @onchange="@(e=>ScalarChanged(e,"cv2"))" /></label>
- </div></details>
-}
-@if(Resolved is {} resolved && resolved.Distribution==Input.Distribution && resolved.Mean.HasValue)
-{
- <div class="resolved-summary" aria-live="polite"><strong>Resolved values</strong>
- <UnitTable Caption="@(Arrival?"Arrival":"Service")" Rows="SummaryRows(resolved)" />
- <span>@(Arrival?"Ca²":"Cs²"): @TimeFormat.Number(resolved.CvSquared)</span>@if(Input.Distribution==DistributionKind.Gamma){<span>k: @TimeFormat.Number(resolved.Shape)</span>}</div>
 }
 </section>
 @code {
@@ -55,19 +69,31 @@ else
  [Parameter] public ResolvedProcess? Resolved {get;set;}
  [Parameter] public PrimaryInputBasis Basis {get;set;}
  [Parameter] public EventCallback<PrimaryInputBasis> BasisChanged {get;set;}
+ /// <summary>Uniform/Gamma only: entered as parameters (a, b or k, θ) or as mean and spread.</summary>
+ [Parameter] public ParameterEntry Entry {get;set;}
+ [Parameter] public EventCallback<ParameterEntry> EntryChanged {get;set;}
+ /// <summary>Lets the page convert values when the distribution changes; without it the old parameters are simply cleared.</summary>
+ [Parameter] public EventCallback<DistributionKind> DistributionSelected {get;set;}
  [Parameter] public bool Arrival {get;set;}
- /// <summary>True when the selected model only allows Poisson/Exponential for this process.</summary>
- [Parameter] public bool MarkovOnly {get;set;}
  [Parameter] public EventCallback Changed {get;set;}
- private IReadOnlyList<UnitRow> SummaryRows(ResolvedProcess r)
+ private bool Uniform=>Input.Distribution==DistributionKind.Uniform;
+ private bool UsesParameters=>QueueState.UsesParameters(Input.Distribution);
+ private bool ByMean=>Entry==ParameterEntry.MeanAndSpread;
+ private string PrimaryLabel=>Basis==PrimaryInputBasis.MeanTimes?(Arrival?"Mean inter-arrival time":"Mean service time"):(Arrival?"Arrival rate λ":"Service rate μ");
+ /// <summary>"Mean = 5 min · σ = 1.155 min", worked out from a, b (or k, θ), in the unit of the inputs.</summary>
+ private string Derived()
  {
-  var rows=new List<UnitRow>{new(Arrival?"Mean time between arrivals":"Mean service time",r.Mean),new(Arrival?"Arrival rate λ":"Service rate μ",r.Rate,-1),new("Standard deviation σ",r.StandardDeviation),new("Variance σ²",r.Variance,2)};
-  if(Input.Distribution==DistributionKind.Uniform){rows.Add(new("Minimum a",r.Minimum));rows.Add(new("Maximum b",r.Maximum));}
-  if(Input.Distribution==DistributionKind.Gamma)rows.Add(new("Scale θ",r.Scale));
-  return rows;
+  var unit=Input.Minimum?.Unit??Input.Scale?.Unit??TimeUnit.Minute;
+  if(Resolved is not {} r||r.Distribution!=Input.Distribution||r.Mean is null)return "Mean = …";
+  return $"Mean = {TimeFormat.In(r.Mean,unit)} · σ = {TimeFormat.In(r.StandardDeviation,unit)}";
  }
  private async Task MeanChanged(QuantityInputDto? value){Input.Mean=value;Input.Rate=null;await Changed.InvokeAsync();}
  private async Task RateChanged(QuantityInputDto? value){Input.Rate=value;Input.Mean=null;await Changed.InvokeAsync();}
- private async Task DistributionChanged(ChangeEventArgs e){QueueState.ChangeDistribution(Input,Enum.Parse<DistributionKind>(e.Value!.ToString()!));await Changed.InvokeAsync();}
+ private async Task DistributionChanged(ChangeEventArgs e)
+ {
+  var d=Enum.Parse<DistributionKind>(e.Value!.ToString()!);
+  if(DistributionSelected.HasDelegate){await DistributionSelected.InvokeAsync(d);return;}
+  QueueState.ChangeDistribution(Input,d);await Changed.InvokeAsync();
+ }
  private async Task ScalarChanged(ChangeEventArgs e,string field){double? v=double.TryParse(e.Value?.ToString(),NumberStyles.Float,CultureInfo.InvariantCulture,out var value)?value:null;if(field=="cv")Input.Cv=v;else if(field=="cv2")Input.CvSquared=v;else Input.Shape=v;await Changed.InvokeAsync();}
 }

@@ -18,6 +18,8 @@ public class ResolveRequest
 {
  public SetupMode SetupMode { get; set; }
  public QueueModel Model { get; set; }
+ /// <summary>Number of identical parallel servers c (1 = single server).</summary>
+ public int Servers { get; set; } = 1;
  public ProcessInputDto Arrival { get; set; } = new();
  public ProcessInputDto Service { get; set; } = new();
  public TimeUnit OutputTimeUnit { get; set; } = TimeUnit.Minute;

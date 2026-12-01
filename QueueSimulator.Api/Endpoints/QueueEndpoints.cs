@@ -1,20 +1,81 @@
 using QueueSimulator.Contracts;
 using QueueSimulator.Core;
+using QueueSimulator.Core.Simulation;
+
 namespace QueueSimulator.Api;
+
+/// <summary>
+/// The web addresses (endpoints) the pages call:
+///   GET  /api/options    – the models, distributions and units
+///   POST /api/resolve    – works out missing values (rate ↔ mean, σ ↔ variance, a and b, k and θ …)
+///   POST /api/calculate  – applies the queue formula (M/M/c, M/G/c, G/G/c)
+///   POST /api/simulate   – runs the simulation and returns the table, Gantt chart and graph data
+/// </summary>
 public static class QueueEndpoints
 {
- private static IResult? Boundary(ResolveRequest r)=>r.Arrival==null||r.Service==null?Results.BadRequest(new[]{new ValidationIssueDto("request","Arrival and service are required.")}):null;
- public static void MapQueueEndpoints(this WebApplication app)
- {
-  app.MapGet("/api/options",()=>new OptionsResponse(Enum.GetNames<QueueModel>(),CourseDistributionPolicy.All.Select(d=>d.ToString()).ToArray(),Enum.GetNames<TimeUnit>(),["mean","rate","variance","standardDeviation","cv","cvSquared","minimum","maximum","shape","scale"]));
-  // Resolve: fill in every value that can be derived from the inputs (rate ↔ mean, SD ↔ variance, bounds, k/θ…).
-  app.MapPost("/api/resolve",(ResolveRequest r,ConfigurationValidator v)=>Boundary(r)??Results.Ok(v.Resolve(r)));
-  // Calculate: apply the M/M/1, M/G/1 or G/G/1 formula to the resolved values.
-  app.MapPost("/api/calculate",(CalculateRequest r,ConfigurationValidator v,QueueCalculator calc)=>
-  {
-   if(Boundary(r) is { } boundary)return boundary;var resolution=v.Resolve(r);
-   if(!resolution.CalculationReady)return Results.UnprocessableEntity(new ValidationErrorResponse(resolution.Issues,resolution.MissingAlternatives));
-   try{return Results.Ok(calc.Calculate(resolution));}catch(ArithmeticException e){return Results.UnprocessableEntity(new ValidationErrorResponse([new("request",e.Message)],[]));}
-  });
- }
+    public static void MapQueueEndpoints(this WebApplication app)
+    {
+        app.MapGet("/api/options", GetOptions);
+        app.MapPost("/api/resolve", Resolve);
+        app.MapPost("/api/calculate", Calculate);
+        app.MapPost("/api/simulate", Simulate);
+    }
+
+    private static OptionsResponse GetOptions()
+    {
+        string[] models = Enum.GetNames<QueueModel>();
+        string[] distributions = CourseDistributionPolicy.All.Select(d => d.ToString()).ToArray();
+        string[] units = Enum.GetNames<TimeUnit>();
+        string[] fields = { "mean", "rate", "variance", "standardDeviation", "cv", "cvSquared", "minimum", "maximum", "shape", "scale" };
+        return new OptionsResponse(models, distributions, units, fields);
+    }
+
+    private static IResult Resolve(ResolveRequest request, ConfigurationValidator validator)
+    {
+        if (request.Arrival == null || request.Service == null)
+        {
+            return MissingProcesses();
+        }
+        return Results.Ok(validator.Resolve(request));
+    }
+
+    private static IResult Calculate(CalculateRequest request, ConfigurationValidator validator, QueueCalculator calculator)
+    {
+        if (request.Arrival == null || request.Service == null)
+        {
+            return MissingProcesses();
+        }
+
+        ResolutionResponse resolution = validator.Resolve(request);
+        if (!resolution.CalculationReady)
+        {
+            return Results.UnprocessableEntity(new ValidationErrorResponse(resolution.Issues, resolution.MissingAlternatives));
+        }
+
+        try
+        {
+            return Results.Ok(calculator.Calculate(resolution));
+        }
+        catch (ArithmeticException e)
+        {
+            var issues = new List<ValidationIssueDto> { new ValidationIssueDto("request", e.Message) };
+            return Results.UnprocessableEntity(new ValidationErrorResponse(issues, new List<string>()));
+        }
+    }
+
+    private static IResult Simulate(SimulationRequest request, SimulationEngine engine)
+    {
+        if (request == null)
+        {
+            var issues = new[] { new ValidationIssueDto("request", "A simulation request is required.") };
+            return Results.BadRequest(issues);
+        }
+        return Results.Ok(engine.Run(request));
+    }
+
+    private static IResult MissingProcesses()
+    {
+        var issues = new[] { new ValidationIssueDto("request", "Arrival and service are required.") };
+        return Results.BadRequest(issues);
+    }
 }

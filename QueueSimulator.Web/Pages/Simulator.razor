@@ -1,0 +1,417 @@
+@page "/simulator"
+@implements IDisposable
+@inject QueueApiClient Api
+@inject IJSRuntime JS
+<PageTitle>QueueLab — Simulator</PageTitle>
+<section class="band">
+ <div class="band-inner">
+  <div class="band-title"><h1>Simulator</h1></div>
+  <div class="band-controls">
+   <div class="control">
+    <span class="control-label">Model</span>
+    <div class="pills" role="radiogroup" aria-label="Queue model">
+     @foreach(var model in Enum.GetValues<QueueModel>())
+     {
+      var on=request.Model==model;
+      <button type="button" role="radio" aria-checked="@on" class="@(on?"selected":"")" @onclick="()=>SelectModel(model)">@QueueNames.Model(model,request.Servers)</button>
+     }
+    </div>
+   </div>
+   <div class="control">
+    <span class="control-label">Servers c</span>
+    <div class="stepper">
+     <button type="button" aria-label="One server fewer" disabled="@(request.Servers<=1)" @onclick="()=>SetServers(request.Servers-1)">−</button>
+     <input @key="serversKey" type="number" min="1" max="@MaxServers" step="1" aria-label="Number of servers" value="@request.Servers" @onchange="ServersTyped" />
+     <button type="button" aria-label="One server more" disabled="@(request.Servers>=MaxServers)" @onclick="()=>SetServers(request.Servers+1)">+</button>
+    </div>
+   </div>
+   <div class="control">
+    <span class="control-label">Priority</span>
+    <div class="pills" role="radiogroup" aria-label="Priority">
+     <button type="button" role="radio" aria-checked="@(!HasPriority)" class="@(!HasPriority?"selected":"")" @onclick="()=>SetPriority(false)">None</button>
+     <button type="button" role="radio" aria-checked="@HasPriority" class="@(HasPriority?"selected":"")" @onclick="()=>SetPriority(true)">Preemptive</button>
+    </div>
+   </div>
+   <div class="control">
+    <span class="control-label">Time unit</span>
+    <select class="band-select" value="@request.Unit" @onchange="UnitChanged">@foreach(var u in TimeFormat.Units){<option value="@u">@TimeFormat.Name(u)</option>}</select>
+   </div>
+  </div>
+ </div>
+</section>
+
+<div class="page">
+ <div class="inputs-row three">
+  <SimProcessCard Arrival="true" Process="request.Arrival" Distributions="@Allowed(true)" UnitName="@UnitName" OnChange="ArrivalChanged" />
+  <SimProcessCard Process="request.Service" Distributions="@Allowed(false)" UnitName="@UnitName" OnChange="Changed" />
+  <section class="process run">
+   <h3>Run settings</h3>
+   <div class="field">
+    <span class="label">Customers</span>
+    <div class="segmented" role="radiogroup" aria-label="How many customers">
+     <button type="button" role="radio" aria-checked="@(request.CustomerMode==CustomerCountMode.PoissonTable)" class="@(request.CustomerMode==CustomerCountMode.PoissonTable?"selected":"")" disabled="@(!PoissonArrivals)" title="@(PoissonArrivals?"One customer per row of the Poisson table":"Needs Poisson arrivals")" @onclick="()=>SetMode(CustomerCountMode.PoissonTable)">Poisson table</button>
+     <button type="button" role="radio" aria-checked="@(request.CustomerMode==CustomerCountMode.UntilTime)" class="@(request.CustomerMode==CustomerCountMode.UntilTime?"selected":"")" @onclick="()=>SetMode(CustomerCountMode.UntilTime)">Until closing</button>
+     <button type="button" role="radio" aria-checked="@(request.CustomerMode==CustomerCountMode.Fixed)" class="@(request.CustomerMode==CustomerCountMode.Fixed?"selected":"")" @onclick="()=>SetMode(CustomerCountMode.Fixed)">Fixed</button>
+    </div>
+    @switch(request.CustomerMode)
+    {
+     case CustomerCountMode.PoissonTable:<p class="hint">One customer per table row@(response?.PoissonTable is {} t?$" ({t.Count})":"")</p>break;
+     case CustomerCountMode.UntilTime:<label class="field inline-field"><span class="hint">Arrivals until</span><input type="number" min="1" step="any" @bind="request.CloseTime" @bind:event="oninput" @bind:after="Changed" /><span class="hint">@UnitPlural</span></label>break;
+     default:<label class="field inline-field"><span class="hint">Customers</span><input type="number" min="1" max="@MaxCustomers" step="1" @bind="request.Customers" @bind:event="oninput" @bind:after="Changed" /></label>break;
+    }
+   </div>
+   <label class="check"><input type="checkbox" @bind="request.RoundTimes" @bind:after="Changed" /> Round times to whole numbers</label>
+   <details class="more" open="@(request.Source==RandomSourceMode.Lcg)">
+    <summary>Random numbers: @(request.Source==RandomSourceMode.Random?"Ran#":"LCG")</summary>
+    <div class="segmented small-block" role="radiogroup" aria-label="Random number source">
+     <button type="button" role="radio" aria-checked="@(request.Source==RandomSourceMode.Random)" class="@(request.Source==RandomSourceMode.Random?"selected":"")" @onclick="()=>SetSource(RandomSourceMode.Random)">Ran#</button>
+     <button type="button" role="radio" aria-checked="@(request.Source==RandomSourceMode.Lcg)" class="@(request.Source==RandomSourceMode.Lcg?"selected":"")" @onclick="()=>SetSource(RandomSourceMode.Lcg)">LCG</button>
+    </div>
+    @if(request.Source==RandomSourceMode.Lcg)
+    {
+     <label class="field"><span class="label">Constants</span><select value="@(IsSmallLcg?"small":"standard")" @onchange="PresetChanged"><option value="standard">Standard (m = 2³¹, a = 1103515245, b = 12345)</option><option value="small">Small (m = 123, a = 5, b = 2)</option></select></label>
+     <div class="field-grid @(RandomPriority?"three":"two")">
+      <label class="field"><span class="label muted-label">Arrival seed x₀</span><input type="number" min="0" step="1" @bind="request.Lcg.Seed" @bind:event="oninput" @bind:after="Changed" /></label>
+      <label class="field"><span class="label muted-label">Service seed x₀</span><input type="number" min="0" step="1" @bind="request.ServiceSeed" @bind:event="oninput" @bind:after="Changed" /></label>
+      @if(RandomPriority){<label class="field"><span class="label muted-label">Priority seed x₀</span><input type="number" min="0" step="1" @bind="request.Priority.Seed" @bind:event="oninput" @bind:after="Changed" /></label>}
+     </div>
+    }
+   </details>
+  </section>
+ </div>
+ @if(HasPriority)
+ {
+  <section class="process priority">
+   <div class="priority-head">
+    <h3>Preemptive priority <span class="hint">1 = highest</span></h3>
+    <div class="segmented" role="radiogroup" aria-label="Where priorities come from">
+     <button type="button" role="radio" aria-checked="@RandomPriority" class="@(RandomPriority?"selected":"")" @onclick="()=>SetPriorityMode(PriorityMode.Random)">Random</button>
+     <button type="button" role="radio" aria-checked="@(!RandomPriority)" class="@(!RandomPriority?"selected":"")" @onclick="()=>SetPriorityMode(PriorityMode.Given)">Given</button>
+    </div>
+   </div>
+   @if(RandomPriority)
+   {
+    <div class="priority-body">
+     <div class="table-scroll"><table class="numbers prio-table">
+      <thead><tr><th>Priority</th><th class="num">Probability</th><th class="num">Cumulative</th><th class="num">Ran# range</th></tr></thead>
+      <tbody>
+       @for(var i=0;i<request.Priority.Probabilities.Count;i++)
+       {
+        var level=i;var last=level==request.Priority.Probabilities.Count-1;var cum=last?1:Cumulative(level);var from=level==0?0:Cumulative(level-1);
+        <tr>
+         <td><span class="prio p@(Math.Min(level+1,4))">@(level+1)</span></td>
+         <td class="num"><input @key="@($"{level}-{probKey}")" type="number" min="0" max="1" step="0.01" aria-label="Probability of priority @(level+1)" value="@request.Priority.Probabilities[level].ToString(CultureInfo.InvariantCulture)" @onchange="@(e=>SetProbability(level,e))" /></td>
+         <td class="num">@Dec4(cum)</td>
+         <td class="num mono muted">@Dec4(from) – @Dec4(cum)</td>
+        </tr>
+       }
+      </tbody>
+     </table></div>
+     <div class="priority-side">
+      <div class="preset-row">
+       <span class="hint">Presets</span>
+       <button type="button" class="chip @(IsPreset(Equal)?"on":"")" @onclick="()=>SetProbabilities(Equal(request.Priority.Probabilities.Count))">Equal</button>
+       <button type="button" class="chip @(IsPreset(FewUrgent)?"on":"")" @onclick="()=>SetProbabilities(FewUrgent(request.Priority.Probabilities.Count))">Few urgent</button>
+      </div>
+      <div class="preset-row">
+       <span class="hint">Levels</span>
+       <div class="stepper small">
+        <button type="button" aria-label="One level fewer" disabled="@(request.Priority.Probabilities.Count<=2)" @onclick="()=>SetLevels(request.Priority.Probabilities.Count-1)">−</button>
+        <span>@request.Priority.Probabilities.Count</span>
+        <button type="button" aria-label="One level more" disabled="@(request.Priority.Probabilities.Count>=MaxLevels)" @onclick="()=>SetLevels(request.Priority.Probabilities.Count+1)">+</button>
+       </div>
+      </div>
+      @{var total=request.Priority.Probabilities.Sum();}
+      @if(Math.Abs(total-1)>1e-3){<p class="hint bad">The probabilities add up to @Dec4(total); they must add up to 1.</p>}
+     </div>
+    </div>
+   }
+   else
+   {
+    <label class="field given-field"><span class="label">Priorities in customer order</span>
+     <input type="text" inputmode="numeric" placeholder="e.g. 3, 1, 2, 2, 1" value="@givenText" @oninput="GivenChanged" />
+    </label>
+    @if(givenError is not null){<p class="hint bad">@givenError</p>}
+   }
+  </section>
+ }
+
+ <section class="card results" aria-label="Simulation results" aria-live="polite">
+  <div class="results-head">
+   <div><h2>Simulation @if(response?.Summary is not null){<span class="model-tag">@QueueNames.Model(request.Model,request.Servers)</span>}</h2>@if(response?.Summary is not null){<span class="hint">@response.Rows.Count customers · @UnitPlural</span>}</div>
+   <div class="results-tools">
+    @if(response?.Summary is not null){<button type="button" class="link" @onclick="DownloadCsv">Download CSV</button>}
+    @if(request.Source==RandomSourceMode.Random){<button type="button" class="button primary" @onclick="RunAgain">Run again</button>}
+   </div>
+  </div>
+  @if(error is not null){<p class="message error" role="alert">@error</p>}
+  else if(response is {Issues.Count:>0} bad){<div class="message"><strong>Check these values</strong><ul>@foreach(var i in bad.Issues){<li>@i.Message</li>}</ul></div>}
+  else if(response is {Summary:{} sum} r)
+  {
+   <div class="@(busy?"dim":"")">
+    @foreach(var w in r.Warnings){<p class="message warn">@w</p>}
+    <div class="metrics key-row">
+     <MetricCard Key="true" Label="Average waiting time" Value="@F(sum.AverageWait)" Unit="@UnitPlural" />
+     <MetricCard Key="true" Label="Average turnaround time" Value="@F(sum.AverageTurnaround)" Unit="@UnitPlural" />
+    </div>
+    <div class="metrics cols-4">
+     <MetricCard Label="Probability of waiting" Value="@Pct(sum.ProbabilityWait)" Unit="@($"{r.Rows.Count(x=>x.Wait>1e-9)} of {r.Rows.Count} waited")" />
+     <MetricCard Label="Average queue length" Value="@F(sum.AverageQueueLength)" Unit="customers" />
+     @* Without preemption the response time equals the waiting time, so it is only shown with priority. *@
+     @if(ShowPriority){<MetricCard Label="Average response time" Value="@F(sum.AverageResponse)" Unit="@UnitPlural" />}
+     else{<MetricCard Label="Longest queue" Value="@sum.MaxQueueLength.ToString(CultureInfo.InvariantCulture)" Unit="customers" />}
+     <MetricCard Label="@(request.Servers>1?"Utilization (all servers)":"Utilization")" Value="@Pct(sum.Utilization)" Unit="busy ÷ end time"><span class="bar"><span style="width:@(Math.Clamp(sum.Utilization*100,0,100).ToString("0.##",CultureInfo.InvariantCulture))%"></span></span></MetricCard>
+    </div>
+    <h3>Gantt chart</h3>
+    <GanttChart Segments="r.Segments" Servers="request.Servers" EndTime="sum.EndTime" Priorities="@(ShowPriority?r.Rows.ToDictionary(x=>x.Customer,x=>x.Priority):null)" Format="F" UnitPlural="@UnitPlural" />
+    <h3>Graphs</h3>
+    <div class="charts-grid">
+     <section class="chart-card">
+      <h4>Waiting time</h4>
+      <ColumnChart Data="WaitData(r)" Series="@([new ChartKey("Waiting time","s1")])" Legend="PriorityKeys(r)" Average="sum.AverageWait" AverageLabel="Average" YTitle="@UnitPlural" Unit="@UnitPlural" Format="F" Label="Column chart of the waiting time of each customer" />
+     </section>
+     <section class="chart-card">
+      <div class="chart-head">
+       <h4>@(arrivalsOverTime?"Arrivals over time":"Inter-arrival time")</h4>
+       <div class="segmented small" role="radiogroup" aria-label="Arrival graph">
+        <button type="button" role="radio" aria-checked="@(!arrivalsOverTime)" class="@(!arrivalsOverTime?"selected":"")" @onclick="()=>arrivalsOverTime=false">Inter-arrival</button>
+        <button type="button" role="radio" aria-checked="@arrivalsOverTime" class="@(arrivalsOverTime?"selected":"")" @onclick="()=>arrivalsOverTime=true">Over time</button>
+       </div>
+      </div>
+      @if(arrivalsOverTime)
+      {
+       <StepChart Series="ArrivalSeries(r)" XMax="sum.EndTime" XTitle="@($"Time ({UnitPlural})")" YTitle="customers" Unit="@UnitPlural" Format="F" Label="Step chart of the number of customers arrived and finished over time" />
+      }
+      else
+      {
+       <ColumnChart Data="@(r.Rows.Skip(1).Select(x=>new ColumnDatum(x.Customer,[x.InterArrival],Note:$"arrives at {F(x.Arrival)}")).ToList())" Series="@([new ChartKey("Inter-arrival time","s1")])" Average="sum.AverageInterArrival" YTitle="@UnitPlural" Unit="@UnitPlural" Format="F" Label="Column chart of the inter-arrival time of each customer" />
+      }
+     </section>
+     <section class="chart-card">
+      <h4>Turnaround time</h4>
+      <ColumnChart Data="@(r.Rows.Select(x=>new ColumnDatum(x.Customer,[Math.Max(x.Wait,0),x.Service])).ToList())" Series="@([new ChartKey("Waiting","s1"),new ChartKey("Service","s2")])" TotalName="Turnaround" Average="sum.AverageTurnaround" YTitle="@UnitPlural" Unit="@UnitPlural" Format="F" Label="Stacked column chart of the turnaround time of each customer, split into waiting and service" />
+     </section>
+     <section class="chart-card">
+      <h4>Queue length</h4>
+      <StepChart Series="QueueSeries(r)" XMax="sum.EndTime" Area="true" Average="sum.AverageQueueLength" AverageLabel="Average Lq" XTitle="@($"Time ({UnitPlural})")" YTitle="customers" Unit="@UnitPlural" Format="F" Label="Step chart of the queue length and the number in the system over time" />
+     </section>
+    </div>
+    <h3>Server utilization</h3>
+    <div class="table-scroll"><table class="numbers util-table">
+     <thead><tr><th>Server</th><th class="num">Customers</th><th class="num">Busy time</th><th class="num">Class: busy ÷ Σ service</th><th class="num">Standard: busy ÷ end time</th></tr></thead>
+     <tbody>@foreach(var sv in r.Servers){<tr><td>Server @sv.Server</td><td class="num">@sv.Customers</td><td class="num">@F(sv.BusyTime)</td><td class="num strong">@F(sv.BusyTime) / @F(r.TotalService) = @Dec(sv.ShareOfService)</td><td class="num">@F(sv.BusyTime) / @F(sum.EndTime) = @Dec(sv.Utilization)</td></tr>}</tbody>
+    </table></div>
+    @if(r.PriorityGroups is {Count:>0} groups)
+    {
+     <h3>By priority</h3>
+     <div class="table-scroll"><table class="numbers util-table">
+      <thead><tr><th>Priority</th><th class="num">Customers</th><th class="num">Preempted</th><th class="num">Average wait</th><th class="num">Average turnaround</th><th class="num">Average response</th></tr></thead>
+      <tbody>@foreach(var g in groups){<tr><td><span class="prio p@(Math.Min(g.Priority,4))">@g.Priority</span></td><td class="num">@g.Customers</td><td class="num">@g.Preempted</td><td class="num strong">@F(g.AverageWait)</td><td class="num">@F(g.AverageTurnaround)</td><td class="num">@F(g.AverageResponse)</td></tr>}</tbody>
+     </table></div>
+    }
+    @if(r.PoissonTable is {} table)
+    {
+     <details class="more"><summary>Poisson lookup table (λ = @TimeFormat.Number(request.Arrival.Mean))</summary>
+      <div class="table-scroll"><table class="numbers poisson-table">
+       <thead><tr><th class="num">x</th><th class="num">P(x)</th><th class="num">Cumulative</th><th class="num">Lookup</th></tr></thead>
+       <tbody>@foreach(var row in table){<tr><td class="num">@row.X</td><td class="num">@row.Probability.ToString("0.0000",CultureInfo.InvariantCulture)</td><td class="num strong">@row.Cumulative.ToString("0.0000",CultureInfo.InvariantCulture)</td><td class="num">@row.LookupFrom.ToString("0.0000",CultureInfo.InvariantCulture)</td></tr>}</tbody>
+      </table></div>
+     </details>
+    }
+    <h3>Simulation table</h3>
+    <div class="table-scroll sim-table-wrap"><table class="numbers sim-table">
+     <thead><tr><th>#</th><th class="num">R (arrival)</th><th class="num">Inter-arrival</th><th class="num">Arrival</th><th class="num">R (service)</th><th class="num">Service</th>@if(ShowPriorityR){<th class="num">R (priority)</th>}@if(ShowPriority){<th class="num">Priority</th>}@if(request.Servers>1){<th class="num">Server</th>}<th class="num">Start</th><th class="num">End</th><th class="num">Turnaround</th><th class="num">Wait</th><th class="num">Response</th><th class="num">Server idle</th></tr></thead>
+     <tbody>@foreach(var row in r.Rows){<tr class="@(row.Preemptions>0?"preempted":"")">
+      <td>@row.Customer</td><td class="num mono muted">@Rs(row.ArrivalR)</td><td class="num">@F(row.InterArrival)</td><td class="num">@F(row.Arrival)</td>
+      <td class="num mono muted">@Rs(row.ServiceR)</td><td class="num">@F(row.Service)</td>
+      @if(ShowPriorityR){<td class="num mono muted">@Rs(row.PriorityR??[])</td>}
+      @if(ShowPriority){<td class="num"><span class="prio p@(Math.Min(row.Priority,4))">@row.Priority</span>@if(row.Preemptions>0){<span class="stopped" title="Preempted @row.Preemptions time(s)">stopped ×@row.Preemptions</span>}</td>}
+      @if(request.Servers>1){<td class="num">S@(row.Server)</td>}
+      <td class="num">@F(row.Start)</td><td class="num">@F(row.End)</td><td class="num">@F(row.Turnaround)</td><td class="num @(row.Wait>1e-9?"strong":"")">@F(row.Wait)</td><td class="num">@F(row.Response)</td><td class="num muted">@F(row.ServerIdle)</td></tr>}</tbody>
+     <tfoot>
+      <tr><th colspan="2">Sum</th><td class="num">@F(r.Rows.Sum(x=>x.InterArrival))</td><td></td><td></td><td class="num">@F(r.TotalService)</td>@if(ShowPriorityR){<td></td>}@if(ShowPriority){<td></td>}@if(request.Servers>1){<td></td>}<td></td><td></td><td class="num">@F(r.Rows.Sum(x=>x.Turnaround))</td><td class="num">@F(r.Rows.Sum(x=>x.Wait))</td><td class="num">@F(r.Rows.Sum(x=>x.Response))</td><td class="num">@F(r.Rows.Sum(x=>x.ServerIdle))</td></tr>
+      <tr><th colspan="2">Average</th><td class="num">@F(sum.AverageInterArrival)</td><td></td><td></td><td class="num">@F(sum.AverageService)</td>@if(ShowPriorityR){<td></td>}@if(ShowPriority){<td></td>}@if(request.Servers>1){<td></td>}<td></td><td></td><td class="num">@F(sum.AverageTurnaround)</td><td class="num strong">@F(sum.AverageWait)</td><td class="num">@F(sum.AverageResponse)</td><td></td></tr>
+     </tfoot>
+    </table></div>
+   </div>
+  }
+  else{<p class="hint">Simulating…</p>}
+ </section>
+</div>
+@code{
+ private const int MaxServers=20,MaxCustomers=1000;
+ private static readonly LcgSettings StandardLcg=new(){M=2147483648,A=1103515245,B=12345,Seed=12345};
+ private readonly SimulationRequest request=new()
+ {
+  Model=QueueModel.MM1,Servers=1,CustomerMode=CustomerCountMode.PoissonTable,Customers=8,CloseTime=60,RoundTimes=true,
+  Arrival=new(){Distribution=DistributionKind.Poisson,Mean=2.65,Minimum=2,Maximum=6,StandardDeviation=1,Shape=2,Scale=2},
+  Service=new(){Distribution=DistributionKind.Exponential,Mean=7.45,Minimum=4,Maximum=10,StandardDeviation=2,Shape=2,Scale=4},
+  Source=RandomSourceMode.Random,RandomSeed=Random.Shared.Next(1,100_000),
+  Lcg=new(){M=StandardLcg.M,A=StandardLcg.A,B=StandardLcg.B,Seed=StandardLcg.Seed},ServiceSeed=67890
+ };
+ private SimulationResponse? response;
+ private string? error;
+ private bool busy;
+ private CancellationTokenSource? pending;
+ protected override Task OnInitializedAsync()=>Simulate(CancellationToken.None);
+ private string UnitPlural=>UnitName+"s";
+ private string UnitName=>request.Unit switch{TimeUnit.Second=>"second",TimeUnit.Hour=>"hour",_=>"minute"};
+
+ // ---------- Priority ----------
+ private const int MaxLevels=5;
+ private bool HasPriority=>request.Priority.Mode!=PriorityMode.None;
+ private bool RandomPriority=>request.Priority.Mode==PriorityMode.Random;
+ /// <summary>Columns follow the last result, so the table never shows priority columns without values.</summary>
+ private bool ShowPriority=>response?.PriorityGroups is not null;
+ private bool ShowPriorityR=>response?.PriorityTable is not null;
+ private PriorityMode lastPriorityMode=PriorityMode.Random;
+ private string givenText="";
+ private string? givenError;
+ private Task SetPriority(bool on)
+ {
+  var mode=on?lastPriorityMode:PriorityMode.None;
+  if(request.Priority.Mode==mode)return Task.CompletedTask;
+  if(on&&mode==PriorityMode.Given&&request.Priority.Given.Count==0)FillGiven();
+  request.Priority.Mode=mode;return Changed();
+ }
+ private Task SetPriorityMode(PriorityMode mode)
+ {
+  if(request.Priority.Mode==mode)return Task.CompletedTask;
+  // Start the "Given" list from the priorities of the run on screen, so they can be edited.
+  if(mode==PriorityMode.Given&&request.Priority.Given.Count==0)FillGiven();
+  request.Priority.Mode=lastPriorityMode=mode;return Changed();
+ }
+ private void FillGiven()
+ {
+  var rows=response?.Rows??[];
+  request.Priority.Given=rows.Count>0&&rows[0].Priority>0?rows.Select(x=>x.Priority).ToList():Enumerable.Range(0,Math.Max(rows.Count,8)).Select(i=>i%3+1).ToList();
+  givenText=string.Join(", ",request.Priority.Given);givenError=null;
+ }
+ private Task GivenChanged(ChangeEventArgs e)
+ {
+  givenText=e.Value?.ToString()??"";
+  var parts=givenText.Split([',',' ',';','\t','\n'],StringSplitOptions.RemoveEmptyEntries);
+  var values=new List<int>();
+  foreach(var p in parts)
+  {
+   if(!int.TryParse(p,NumberStyles.Integer,CultureInfo.InvariantCulture,out var v)||v<1||v>9){givenError=$"\"{p}\" is not a priority. Use whole numbers from 1 (highest) to 9.";return Task.CompletedTask;}
+   values.Add(v);
+  }
+  givenError=null;request.Priority.Given=values;return Changed();
+ }
+ private int probKey;
+ private double Cumulative(int level)=>request.Priority.Probabilities.Take(level+1).Sum();
+ private Task SetProbability(int level,ChangeEventArgs e)
+ {
+  // Not a number, or outside 0–1: keep/clamp the value and redraw the box (new key) so it shows what is really used.
+  if(!double.TryParse(e.Value?.ToString(),NumberStyles.Float,CultureInfo.InvariantCulture,out var v)){probKey++;return Task.CompletedTask;}
+  if(v<0||v>1)probKey++;
+  request.Priority.Probabilities[level]=Math.Clamp(v,0,1);return Changed();
+ }
+ private static List<double> Equal(int n)
+ {
+  // Two decimals; the last level takes what is left so the sum is exactly 1.
+  var p=Enumerable.Repeat(Math.Floor(100.0/n)/100,n).ToList();p[^1]=Math.Round(1-p.Take(n-1).Sum(),2);return p;
+ }
+ /// <summary>Priority 1 is rare and the lowest priority the most common: 0.2 / 0.3 / 0.5 for three levels, weights 1 : 2 : … : n otherwise.</summary>
+ private static List<double> FewUrgent(int n)
+ {
+  if(n==3)return [0.2,0.3,0.5];
+  var weights=Enumerable.Range(1,n).Select(i=>(double)i).ToList();var total=weights.Sum();
+  var p=weights.Select(w=>Math.Round(w/total,2)).ToList();p[^1]=Math.Round(1-p.Take(n-1).Sum(),2);return p;
+ }
+ private bool IsPreset(Func<int,List<double>> preset)=>preset(request.Priority.Probabilities.Count).SequenceEqual(request.Priority.Probabilities);
+ private Task SetProbabilities(List<double> p){request.Priority.Probabilities=p;return Changed();}
+ private Task SetLevels(int n)=>SetProbabilities(Equal(Math.Clamp(n,2,MaxLevels)));
+ private static string Dec4(double v)=>v.ToString("0.0000",CultureInfo.InvariantCulture);
+
+ // ---------- Model, customers and random numbers ----------
+ private bool PoissonArrivals=>request.Arrival.Distribution==DistributionKind.Poisson;
+ private bool IsSmallLcg=>request.Lcg is {M:123,A:5,B:2};
+ /// <summary>M arrivals: Poisson table or Exponential formula. M service: Exponential. G: Uniform, Gamma or Normal.</summary>
+ private IReadOnlyList<DistributionKind> Allowed(bool arrival)=>CourseDistributionPolicy.RequiredLetter(request.Model,arrival)=='G'?CourseDistributionPolicy.General:arrival?[DistributionKind.Poisson,DistributionKind.Exponential]:[DistributionKind.Exponential];
+ private Task SelectModel(QueueModel m)
+ {
+  if(request.Model==m)return Task.CompletedTask;request.Model=m;
+  foreach(var (p,arrival) in new[]{(request.Arrival,true),(request.Service,false)}){var allowed=Allowed(arrival);if(!allowed.Contains(p.Distribution))p.Distribution=allowed[0];}
+  FixCustomerMode();return Changed();
+ }
+ private Task ArrivalChanged(){FixCustomerMode();return Changed();}
+ /// <summary>The Poisson-table count needs Poisson arrivals; otherwise customers arrive until closing time.</summary>
+ private void FixCustomerMode()
+ {
+  if(!PoissonArrivals&&request.CustomerMode==CustomerCountMode.PoissonTable)request.CustomerMode=CustomerCountMode.UntilTime;
+  else if(PoissonArrivals&&!wasPoisson&&request.CustomerMode==CustomerCountMode.UntilTime)request.CustomerMode=CustomerCountMode.PoissonTable;
+  wasPoisson=PoissonArrivals;
+ }
+ private bool wasPoisson=true;
+ private Task SetServers(int c){c=Math.Clamp(c,1,MaxServers);if(c==request.Servers)return Task.CompletedTask;request.Servers=c;return Changed();}
+ /// <summary>A typed value that is not a whole number from 1 to the maximum is corrected; a new key redraws the box with the value really used.</summary>
+ private int serversKey;
+ private Task ServersTyped(ChangeEventArgs e)
+ {
+  var ok=int.TryParse(e.Value?.ToString(),out var typed);var c=ok?Math.Clamp(typed,1,MaxServers):request.Servers;
+  if(!ok||c!=typed)serversKey++;
+  return SetServers(c);
+ }
+ private Task SetMode(CustomerCountMode mode){if(request.CustomerMode==mode)return Task.CompletedTask;request.CustomerMode=mode;return Changed();}
+ private Task SetSource(RandomSourceMode s){if(request.Source==s)return Task.CompletedTask;request.Source=s;return Changed();}
+ private Task PresetChanged(ChangeEventArgs e)
+ {
+  if(e.Value?.ToString()=="small"){request.Lcg=new(){M=123,A=5,B=2,Seed=73};request.ServiceSeed=10;}
+  else{request.Lcg=new(){M=StandardLcg.M,A=StandardLcg.A,B=StandardLcg.B,Seed=StandardLcg.Seed};request.ServiceSeed=67890;}
+  return Changed();
+ }
+ private Task RunAgain(){request.RandomSeed=request.RandomSeed%99_999+1+Random.Shared.Next(1,1000);return Changed();}
+ private Task UnitChanged(ChangeEventArgs e){request.Unit=Enum.Parse<TimeUnit>(e.Value!.ToString()!);StateHasChanged();return Task.CompletedTask;}
+
+ // ---------- Graphs ----------
+ private bool arrivalsOverTime;
+ private List<ColumnDatum> WaitData(SimulationResponse r)=>r.Rows.Select(x=>ShowPriority
+  ?new ColumnDatum(x.Customer,[Math.Max(x.Wait,0)],$"p{Math.Min(x.Priority,4)}",$"priority {x.Priority}")
+  :new ColumnDatum(x.Customer,[Math.Max(x.Wait,0)])).ToList();
+ /// <summary>With priorities the wait columns are coloured by priority, so the legend lists the levels.</summary>
+ private IReadOnlyList<ChartKey>? PriorityKeys(SimulationResponse r)=>ShowPriority
+  ?r.Rows.Select(x=>x.Priority).Distinct().Order().Select(p=>new ChartKey($"Priority {p}",$"p{Math.Min(p,4)}")).ToList():null;
+ /// <summary>Running counts: customers arrived and customers finished by each time.</summary>
+ private static List<StepSeries> ArrivalSeries(SimulationResponse r)
+ {
+  static List<(double X,double Y)> Count(IEnumerable<double> times)
+  {
+   var points=new List<(double X,double Y)>{(0,0)};var n=0;
+   foreach(var g in times.GroupBy(t=>t).OrderBy(g=>g.Key)){n+=g.Count();if(g.Key<=0)points[0]=(0,n);else points.Add((g.Key,n));}
+   return points;
+  }
+  return [new("Arrived","s1",Count(r.Rows.Select(x=>x.Arrival))),new("Finished","s2",Count(r.Rows.Select(x=>x.End)))];
+ }
+ private static List<StepSeries> QueueSeries(SimulationResponse r)=>
+  [new("Waiting in queue","s1",r.QueueLength.Select(p=>(p.Time,(double)p.Waiting)).ToList()),new("In system","s2",r.QueueLength.Select(p=>(p.Time,(double)p.InSystem)).ToList())];
+
+ // ---------- Running ----------
+ /// <summary>Waits briefly while the user is still typing, then re-runs the simulation.</summary>
+ private async Task Changed()
+ {
+  pending?.Cancel();pending?.Dispose();pending=new();var ct=pending.Token;busy=true;
+  try{await Task.Delay(200,ct);await Simulate(ct);}catch(OperationCanceledException){}
+ }
+ private async Task Simulate(CancellationToken ct)
+ {
+  try{var r=await Api.Simulate(QueueApiClient.Copy(request),ct);if(!ct.IsCancellationRequested){response=r;error=null;}}
+  catch(HttpRequestException e){error=e.Message;}
+  finally{if(!ct.IsCancellationRequested){busy=false;StateHasChanged();}}
+ }
+ private string F(double v)=>request.RoundTimes&&Math.Abs(v-Math.Round(v))<1e-9?Math.Round(v).ToString(CultureInfo.InvariantCulture):v.ToString("0.00",CultureInfo.InvariantCulture);
+ private static string Dec(double v)=>v.ToString("0.00",CultureInfo.InvariantCulture);
+ private static string Rs(IReadOnlyList<double> rs)=>rs.Count==0?"—":string.Join(", ",rs.Select(x=>x.ToString("0.0000",CultureInfo.InvariantCulture)));
+ private static string Pct(double v)=>(v*100).ToString("0.#",CultureInfo.InvariantCulture)+"%";
+ private async Task DownloadCsv()
+ {
+  if(response is not {Summary:not null} r)return;
+  var sb=new System.Text.StringBuilder("customer,R_arrival,inter_arrival,arrival,R_service,service,R_priority,priority,preemptions,server,start,end,turnaround,wait,response,server_idle\n");
+  string N(double v)=>v.ToString("R",CultureInfo.InvariantCulture);
+  string Rl(IReadOnlyList<double>? rs)=>string.Join(" ",(rs??[]).Select(N));
+  foreach(var x in r.Rows)sb.Append($"{x.Customer},{Rl(x.ArrivalR)},{N(x.InterArrival)},{N(x.Arrival)},{Rl(x.ServiceR)},{N(x.Service)},{Rl(x.PriorityR)},{(x.Priority>0?x.Priority.ToString(CultureInfo.InvariantCulture):"")},{x.Preemptions},{x.Server},{N(x.Start)},{N(x.End)},{N(x.Turnaround)},{N(x.Wait)},{N(x.Response)},{N(x.ServerIdle)}\n");
+  await JS.InvokeVoidAsync("queueDownload","simulation.csv","text/csv",sb.ToString());
+ }
+ public void Dispose(){pending?.Cancel();pending?.Dispose();}
+}

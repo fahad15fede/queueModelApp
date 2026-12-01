@@ -1,72 +1,114 @@
-# QueueLab — Queue Theory Calculator
+# QueueLab — Queueing Calculator and Simulator
 
-C# / ASP.NET Core API with a Blazor WebAssembly interface. Calculates single-server (FCFS) queue metrics with the M/M/1, M/G/1 and G/G/1 formulas. Theory only: there is no random simulation.
+Modelling & Simulation project (BSCS 6th semester). A C# / ASP.NET Core API with a Blazor WebAssembly interface that:
 
-## Run on Windows
+- **calculates** queueing models with one or more servers: **M/M/c, M/G/c and G/G/c**;
+- **simulates** a queue customer by customer, **with or without preemptive priority**;
+- draws the **Gantt chart** and **graphs**: waiting time, inter-arrival / arrivals over time, turnaround, and queue length.
 
-Install the .NET 10 SDK. Open PowerShell in the folder containing `QueueSimulator.sln` and run:
+## Run it
+
+Windows Smart App Control blocks programs built on this PC, so the app is built and run inside Microsoft's .NET 10 SDK container. You need Docker Desktop with "Engine running".
 
 ```powershell
-$env:Path = "C:\Program Files\dotnet;" + $env:Path
-dotnet run --project QueueSimulator.Api -c Release
+.\run.ps1             # start the app at http://localhost:5100 (Ctrl+C to stop)
+.\run.ps1 -Detach     # start in the background; stop with: docker stop queuelab
+.\test.ps1            # build and run all tests
 ```
 
-Open http://localhost:5100/calculator. The API host also serves the frontend.
+The first start takes about a minute (it downloads NuGet packages into the `queuelab-nuget` volume). Without Smart App Control you can also use the .NET 10 SDK directly: `dotnet run --project QueueSimulator.Api -c Release`.
 
-## How it works
+## Pages
 
-1. **Set up:** choose a queue model (M/M/1, M/G/1, G/G/1), or choose "Distributions" and pick any arrival and service distribution so the model is detected for you.
-2. **Resolve:** each time you edit an input, the API derives everything it can (rate ↔ mean, SD ↔ variance, Uniform bounds, Gamma k/θ, Ca²/Cs²). Missing or conflicting inputs are listed.
-3. **Calculate:** the API applies the model's formula and returns ρ, idle fraction, Lq, L, Wq and W.
-
-## Mean or rate, chosen separately
-
-Arrival and service each have their own **Enter mean time / Enter rate** toggle, so you can mix them, e.g. arrivals as λ = 6 customers/hour and service as a 6-minute mean time. Each field also has its own time unit. Switching a toggle converts that process's value (10 min mean ⇄ 0.1 customers/min) and leaves the other process untouched.
-
-## Distribution choices
-
-| Model | Arrival | Service |
-|---|---|---|
-| M/M/1 | Poisson or Exponential | Poisson or Exponential |
-| M/G/1 | Poisson or Exponential | any |
-| G/G/1 | any | any |
-| Distributions mode | any | any (model detected) |
-
-"Any" means Poisson, Exponential, Uniform, Gamma or Normal.
-
-- **Poisson:** a Poisson process with rate λ (or μ). The time between events is Exponential with mean 1/λ, so for queueing it is identical to Exponential ("M"). Ca²/Cs² = 1 is derived.
-- **Exponential:** mean/rate only; SD = mean and Ca²/Cs² = 1 are derived.
-- **Uniform:** bounds a and b, plus optional variance, SD or coefficients.
-- **Gamma:** shape k, scale θ and variance; or mean/rate plus variance.
-- **Normal:** mean/rate with variance or standard deviation. The formulas only use mean and variance.
-
-## Time units everywhere
-
-- Every input field shows its value in seconds, minutes and hours underneath (for example `600 s = 10 min = 0.1667 h`). Rates appear as `/s`, `/min`, `/h`; variances in `s²`, `min²`, `h²`.
-- Each process shows a **Resolved values** table in all three units.
-- Results: the Wq and W cards show all three units, and a table lists λ, μ, 1/λ, 1/μ, Wq, W and throughput in seconds, minutes and hours.
-- The **Seconds / Minutes / Hours** switch in the results header can be used at any time, including after calculating. It only re-formats the results and never recalculates.
-- The Summary CSV export has `_second`, `_minute` and `_hour` columns for every time and rate value.
-
-## Formulas
-
-| Method | Lq |
+| Page | What it does |
 |---|---|
-| M/M/1 (exact) | ρ² / (1−ρ) |
-| M/G/1 (exact, Pollaczek–Khinchine) | (ρ² + λ² Var(S)) / [2(1−ρ)] |
-| G/G/1 (course approximation) | ρ²(1+Cs²)(Ca²+ρ²Cs²) / [2(1−ρ)(1+ρ²Cs²)] |
+| **Calculator** (`/`) | Formula answers (ρ, P0, Pw, Lq, L, Wq, W) for M/M/c, M/G/c and G/G/c, with the working steps. |
+| **Simulator** (`/simulator`) | Simulation table, Gantt chart, graphs, server utilization and results by priority. |
+| **Formulas** (`/formulas`) | Every formula used. |
 
-λ = 1/E[A], μ = 1/E[S], ρ = λ/μ, Wq = Lq/λ, W = Wq + E[S], L = λW. Steady-state results require 0 < ρ < 1.
+## Calculator
+
+- **Servers c** from 1 to 100. Model pills: M/M/c, M/G/c, G/G/c, or **Auto**, which detects the model from the distributions you choose.
+- **M** = Exponential; **G** = Uniform, Gamma or Normal.
+- Each process is entered as a **mean time or a rate**, each with its own unit.
+- **Uniform and Gamma:** "Given in the question" switches between **a and b** / **k and θ** (the mean is worked out and shown) and **Mean and spread** (mean or rate with σ, σ², Ca/Cs or k).
+- Results can be shown in seconds, minutes or hours at any time.
+
+| Model | Lq |
+|---|---|
+| M/M/1 (exact) | ρ² / (1 − ρ) |
+| M/G/1 (exact, Pollaczek–Khinchine) | (ρ² + λ² Var(S)) / [2(1 − ρ)] |
+| G/G/1 (approximation) | ρ²(1 + Cs²)(Ca² + ρ²Cs²) / [2(1 − ρ)(1 + ρ²Cs²)] |
+| M/M/c (exact, Erlang C) | P0 · aᶜ ρ / [c!(1 − ρ)²], with P0 = 1 / [Σₙ₌₀^(c−1) aⁿ/n! + aᶜ / (c!(1 − ρ))] |
+| M/G/c, G/G/c (Allen–Cunneen) | Lq(M/M/c) · (Ca² + Cs²) / 2 |
+
+λ = 1/E[A], μ = 1/E[S], a = λ/μ, ρ = λ/(cμ), Wq = Lq/λ, W = Wq + 1/μ, L = λW. Results exist only when ρ < 1.
+
+## Simulator
+
+**Inputs are mean times, not rates.** For example λ = 2.65 min is the mean inter-arrival time and μ = 7.45 min the mean service time; the rate (1 ÷ mean) is shown under each input.
+
+1. **Inter-arrival times**
+   - **Poisson (table lookup):** P(x) = e^−λ λˣ / x!, cumulative probability, and Lookup (the cumulative shifted down one row). A Ran# in [Lookup, Cumulative) gives x. Rows continue until the cumulative probability reaches 0.9999.
+   - **Exponential:** X = −μ · ln(R). **Uniform:** X = a + (b − a) · R. **Normal:** Box–Muller; negative values are drawn again. **Gamma:** X = −θ · ln(R₁ · … · Rₖ).
+2. **Arrival times:** customer 1 arrives at 0; arrival = previous arrival + inter-arrival.
+3. **Service times:** from the service distribution, with its own random numbers.
+4. **Rounding:** times can be rounded to whole numbers.
+5. **Servers:** one shared queue; when several servers are free, server 1 is used first.
+6. **Table:** turnaround = end − arrival, wait = turnaround − service, response = first start − arrival, and server idle time, with Sum and Average rows and a CSV download.
+7. **Utilization:** class = busy ÷ Σ service; standard = busy ÷ end time.
+
+| Customers | |
+|---|---|
+| Poisson table | one per row of the lookup table |
+| Until closing | arrivals keep coming until the closing time (60 minutes by default) |
+| Fixed | a number you choose (1 to 1,000) |
+
+**Random numbers:** Ran# (4-decimal numbers, new every run; **Run again** gives a new table) or the **LCG** xᵢ = (a·xᵢ₋₁ + b) mod m, R = xᵢ/m (standard constants, or a small m = 123, a = 5, b = 2). The same LCG seeds always give the same table.
+
+### Preemptive priority
+
+- **Priority: None / Preemptive.** Priority 1 is the highest.
+- **Random:** each customer takes one more Ran#, and the row of the priority table it falls in is its priority (2 to 5 levels; presets Equal and Few urgent).
+- **Given:** type the priorities in customer order.
+- When every server is busy, a higher-priority arrival stops the lowest-priority customer (the latest arrival among equals). That customer goes back to the queue and later finishes only its **remaining** service. Equal priorities are first come, first served.
+
+### Gantt chart and graphs
+
+- **Gantt chart:** one row per server, a box per piece of service, and the times underneath. Idle time is hatched, priority colours are used, and an orange edge marks where a customer was preempted.
+- **Graphs** (hover a column or line for the values):
+  - waiting time per customer;
+  - inter-arrival time per customer, or arrivals over time;
+  - turnaround time per customer (waiting + service);
+  - queue length over time.
+
+## Input checks
+
+Each invalid input gets a plain message, and nothing is calculated from it.
+
+| Input | Allowed |
+|---|---|
+| Servers c | 1–100 (calculator), 1–20 (simulator) |
+| Customers (fixed) | 1–1,000 |
+| Closing time | above 0, at most 100,000 |
+| Mean, b, σ, θ (simulator) | above 0, at most 1,000,000 |
+| Poisson λ | above 0, at most 100 |
+| Uniform | 0 ≤ a < b |
+| Gamma k (simulator) | whole number 1–50 |
+| Priority probabilities | 0–1 each, adding up to 1 |
+| Given priorities | whole numbers 1–9, one per customer |
+| LCG | 2 ≤ m ≤ 2³¹, 1 ≤ a < m, 0 ≤ b < m, 0 ≤ seed < m |
 
 ## Projects
 
-- **Contracts:** request/response records and enums (`DistributionKind`, `QueueModel`, `CourseDistributionPolicy` for the allowed choices).
-- **Core:** `ParameterResolver` (derives missing values), `ConfigurationValidator` (model rules, missing inputs), `QueueCalculator` (formulas).
-- **Api:** `/health`, `/api/options`, `/api/resolve`, `/api/calculate`. Enums serialize as strings; canonical units are seconds, seconds² and customers/second.
-- **Web:** Blazor UI. `QueueState` holds the inputs and results; `TimeFormat` converts canonical values to any unit.
-- **Tests:** units, formatting, resolution, formulas, mixed distributions, API, state and rendered components.
-
-```powershell
-dotnet build QueueSimulator.sln -c Release
-dotnet test QueueSimulator.Tests -c Release
-```
+- **Contracts:** request and response records and enums.
+- **Core:**
+  - `ParameterResolver` and `ConfigurationValidator`: derive missing values and check the rules.
+  - `QueueCalculator`: the formulas.
+  - `Simulation/`:
+    - `LcgGenerator`, `VariateGenerator`, `PoissonTable`, `PriorityTable`: random numbers, random times and priorities.
+    - `SimulationEngine`: the event loop.
+    - `TheoryComparer`: compares a simulation with the formulas. It is not shown in the app.
+- **Api:** `/health`, `/api/options`, `/api/resolve`, `/api/calculate`, `/api/simulate`.
+- **Web:** Blazor pages (`Calculator`, `Simulator`, `FormulaGuide`) and components (`GanttChart`, `ColumnChart`, `StepChart`, `ProcessInputForm`, `SimProcessCard`, …).
+- **Tests (xUnit):** formulas, resolution, hand-solved simulation tables, LCG, priority cases, charts, edge cases, the API and UI state.

@@ -1,2 +1,2 @@
-<article class="metric"><span>@Label</span><strong>@Value</strong><small>@Unit</small>@if(!string.IsNullOrEmpty(Detail)){<em class="conversions">@Detail</em>}</article>
-@code{[Parameter]public string Label{get;set;}="";[Parameter]public string Value{get;set;}="—";[Parameter]public string Unit{get;set;}="";[Parameter]public string? Detail{get;set;}}
+<div class="metric @(Key?"key":"")"><span class="metric-label">@Label</span><strong>@Value</strong><small>@Unit</small>@ChildContent@if(!string.IsNullOrEmpty(Detail)){<em class="conversions">@Detail</em>}</div>
+@code{[Parameter]public string Label{get;set;}="";[Parameter]public string Value{get;set;}="—";[Parameter]public string Unit{get;set;}="";[Parameter]public string? Detail{get;set;}[Parameter]public RenderFragment? ChildContent{get;set;}[Parameter]public bool Key{get;set;}}

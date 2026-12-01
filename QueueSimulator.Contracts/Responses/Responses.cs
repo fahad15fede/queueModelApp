@@ -7,9 +7,10 @@ public sealed record ResolvedProcess(DistributionKind Distribution, double? Mean
  IReadOnlyList<DerivationStep> Steps);
 public sealed record ResolutionResponse(QueueModel Model, ResolvedProcess Arrival, ResolvedProcess Service,
  bool CalculationReady, IReadOnlyList<ValidationIssueDto> Issues,
- IReadOnlyList<string> MissingAlternatives, string CanonicalTimeUnit = "Second");
+ IReadOnlyList<string> MissingAlternatives, string CanonicalTimeUnit = "Second", int Servers = 1);
 public sealed record QueueMetrics(double? Rho, double? IdleFraction, double? Lq, double? L,
- double? Wq, double? W, double? Throughput = null);
+ double? Wq, double? W, double? Throughput = null,
+ double? P0 = null, double? ProbabilityWait = null);
 public sealed record CalculationResponse(ResolutionResponse Resolution, string MethodId,
  string MethodVersion, string Accuracy, bool Stable, QueueMetrics Metrics,
  IReadOnlyList<string> Assumptions, IReadOnlyList<string> Steps,
