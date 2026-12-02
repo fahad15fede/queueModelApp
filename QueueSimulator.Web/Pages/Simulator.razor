@@ -61,22 +61,6 @@
     }
    </div>
    <label class="check"><input type="checkbox" @bind="request.RoundTimes" @bind:after="Changed" /> Round times to whole numbers</label>
-   <details class="more" open="@(request.Source==RandomSourceMode.Lcg)">
-    <summary>Random numbers: @(request.Source==RandomSourceMode.Random?"Ran#":"LCG")</summary>
-    <div class="segmented small-block" role="radiogroup" aria-label="Random number source">
-     <button type="button" role="radio" aria-checked="@(request.Source==RandomSourceMode.Random)" class="@(request.Source==RandomSourceMode.Random?"selected":"")" @onclick="()=>SetSource(RandomSourceMode.Random)">Ran#</button>
-     <button type="button" role="radio" aria-checked="@(request.Source==RandomSourceMode.Lcg)" class="@(request.Source==RandomSourceMode.Lcg?"selected":"")" @onclick="()=>SetSource(RandomSourceMode.Lcg)">LCG</button>
-    </div>
-    @if(request.Source==RandomSourceMode.Lcg)
-    {
-     <label class="field"><span class="label">Constants</span><select value="@(IsSmallLcg?"small":"standard")" @onchange="PresetChanged"><option value="standard">Standard (m = 2³¹, a = 1103515245, b = 12345)</option><option value="small">Small (m = 123, a = 5, b = 2)</option></select></label>
-     <div class="field-grid @(RandomPriority?"three":"two")">
-      <label class="field"><span class="label muted-label">Arrival seed x₀</span><input type="number" min="0" step="1" @bind="request.Lcg.Seed" @bind:event="oninput" @bind:after="Changed" /></label>
-      <label class="field"><span class="label muted-label">Service seed x₀</span><input type="number" min="0" step="1" @bind="request.ServiceSeed" @bind:event="oninput" @bind:after="Changed" /></label>
-      @if(RandomPriority){<label class="field"><span class="label muted-label">Priority seed x₀</span><input type="number" min="0" step="1" @bind="request.Priority.Seed" @bind:event="oninput" @bind:after="Changed" /></label>}
-     </div>
-    }
-   </details>
   </section>
  </div>
  @if(HasPriority)
@@ -141,7 +125,7 @@
    <div><h2>Simulation @if(response?.Summary is not null){<span class="model-tag">@QueueNames.Model(request.Model,request.Servers)</span>}</h2>@if(response?.Summary is not null){<span class="hint">@response.Rows.Count customers · @UnitPlural</span>}</div>
    <div class="results-tools">
     @if(response?.Summary is not null){<button type="button" class="link" @onclick="DownloadCsv">Download CSV</button>}
-    @if(request.Source==RandomSourceMode.Random){<button type="button" class="button primary" @onclick="RunAgain">Run again</button>}
+    <button type="button" class="button primary" @onclick="RunAgain">Run again</button>
    </div>
   </div>
   @if(error is not null){<p class="message error" role="alert">@error</p>}
@@ -160,7 +144,7 @@
      @* Without preemption the response time equals the waiting time, so it is only shown with priority. *@
      @if(ShowPriority){<MetricCard Label="Average response time" Value="@F(sum.AverageResponse)" Unit="@UnitPlural" />}
      else{<MetricCard Label="Longest queue" Value="@sum.MaxQueueLength.ToString(CultureInfo.InvariantCulture)" Unit="customers" />}
-     <MetricCard Label="@(request.Servers>1?"Utilization (all servers)":"Utilization")" Value="@Pct(sum.Utilization)" Unit="busy ÷ end time"><span class="bar"><span style="width:@(Math.Clamp(sum.Utilization*100,0,100).ToString("0.##",CultureInfo.InvariantCulture))%"></span></span></MetricCard>
+     <MetricCard Label="Utilization" Value="@UtilizationValue(r)" Unit="@UtilizationUnit(r)">@if(r.Servers.Count==1){<span class="bar"><span style="width:@(Math.Clamp(r.Servers[0].ShareOfService*100,0,100).ToString("0.##",CultureInfo.InvariantCulture))%"></span></span>}</MetricCard>
     </div>
     <h3>Gantt chart</h3>
     <GanttChart Segments="r.Segments" Servers="request.Servers" EndTime="sum.EndTime" Priorities="@(ShowPriority?r.Rows.ToDictionary(x=>x.Customer,x=>x.Priority):null)" Format="F" UnitPlural="@UnitPlural" />
@@ -198,8 +182,8 @@
     </div>
     <h3>Server utilization</h3>
     <div class="table-scroll"><table class="numbers util-table">
-     <thead><tr><th>Server</th><th class="num">Customers</th><th class="num">Busy time</th><th class="num">Class: busy ÷ Σ service</th><th class="num">Standard: busy ÷ end time</th></tr></thead>
-     <tbody>@foreach(var sv in r.Servers){<tr><td>Server @sv.Server</td><td class="num">@sv.Customers</td><td class="num">@F(sv.BusyTime)</td><td class="num strong">@F(sv.BusyTime) / @F(r.TotalService) = @Dec(sv.ShareOfService)</td><td class="num">@F(sv.BusyTime) / @F(sum.EndTime) = @Dec(sv.Utilization)</td></tr>}</tbody>
+     <thead><tr><th>Server</th><th class="num">Customers</th><th class="num">Busy time</th><th class="num">Utilization = busy ÷ Σ service</th></tr></thead>
+     <tbody>@foreach(var sv in r.Servers){<tr><td>Server @sv.Server</td><td class="num">@sv.Customers</td><td class="num">@F(sv.BusyTime)</td><td class="num strong">@F(sv.BusyTime) / @F(r.TotalService) = @Dec(sv.ShareOfService)</td></tr>}</tbody>
     </table></div>
     @if(r.PriorityGroups is {Count:>0} groups)
     {
@@ -240,14 +224,12 @@
 </div>
 @code{
  private const int MaxServers=20,MaxCustomers=1000;
- private static readonly LcgSettings StandardLcg=new(){M=2147483648,A=1103515245,B=12345,Seed=12345};
  private readonly SimulationRequest request=new()
  {
   Model=QueueModel.MM1,Servers=1,CustomerMode=CustomerCountMode.PoissonTable,Customers=8,CloseTime=60,RoundTimes=true,
   Arrival=new(){Distribution=DistributionKind.Poisson,Mean=2.65,Minimum=2,Maximum=6,StandardDeviation=1,Shape=2,Scale=2},
   Service=new(){Distribution=DistributionKind.Exponential,Mean=7.45,Minimum=4,Maximum=10,StandardDeviation=2,Shape=2,Scale=4},
-  Source=RandomSourceMode.Random,RandomSeed=Random.Shared.Next(1,100_000),
-  Lcg=new(){M=StandardLcg.M,A=StandardLcg.A,B=StandardLcg.B,Seed=StandardLcg.Seed},ServiceSeed=67890
+  Source=RandomSourceMode.Random,RandomSeed=Random.Shared.Next(1,100_000)
  };
  private SimulationResponse? response;
  private string? error;
@@ -327,7 +309,6 @@
 
  // ---------- Model, customers and random numbers ----------
  private bool PoissonArrivals=>request.Arrival.Distribution==DistributionKind.Poisson;
- private bool IsSmallLcg=>request.Lcg is {M:123,A:5,B:2};
  /// <summary>M arrivals: Poisson table or Exponential formula. M service: Exponential. G: Uniform, Gamma or Normal.</summary>
  private IReadOnlyList<DistributionKind> Allowed(bool arrival)=>CourseDistributionPolicy.RequiredLetter(request.Model,arrival)=='G'?CourseDistributionPolicy.General:arrival?[DistributionKind.Poisson,DistributionKind.Exponential]:[DistributionKind.Exponential];
  private Task SelectModel(QueueModel m)
@@ -355,13 +336,19 @@
   return SetServers(c);
  }
  private Task SetMode(CustomerCountMode mode){if(request.CustomerMode==mode)return Task.CompletedTask;request.CustomerMode=mode;return Changed();}
- private Task SetSource(RandomSourceMode s){if(request.Source==s)return Task.CompletedTask;request.Source=s;return Changed();}
- private Task PresetChanged(ChangeEventArgs e)
+ /// <summary>Utilization = busy ÷ Σ service. With several servers each server has its own share (together they make 100%).</summary>
+ private static string UtilizationValue(SimulationResponse r)
  {
-  if(e.Value?.ToString()=="small"){request.Lcg=new(){M=123,A=5,B=2,Seed=73};request.ServiceSeed=10;}
-  else{request.Lcg=new(){M=StandardLcg.M,A=StandardLcg.A,B=StandardLcg.B,Seed=StandardLcg.Seed};request.ServiceSeed=67890;}
-  return Changed();
+  if(r.Servers.Count==1)return Pct(r.Servers[0].ShareOfService);
+  if(r.Servers.Count<=4)return string.Join(" · ",r.Servers.Select(s=>Pct(s.ShareOfService)));
+  return "See table";
  }
+ private static string UtilizationUnit(SimulationResponse r)=>r.Servers.Count switch
+ {
+  1=>"busy ÷ Σ service",
+  <=4=>string.Join(" · ",r.Servers.Select(s=>$"S{s.Server}"))+" · busy ÷ Σ service",
+  _=>"busy ÷ Σ service, per server"
+ };
  private Task RunAgain(){request.RandomSeed=request.RandomSeed%99_999+1+Random.Shared.Next(1,1000);return Changed();}
  private Task UnitChanged(ChangeEventArgs e){request.Unit=Enum.Parse<TimeUnit>(e.Value!.ToString()!);StateHasChanged();return Task.CompletedTask;}
 

@@ -24,15 +24,14 @@
  <tr><th>Uniform (a, b)</th><td class="formula">X = a + (b − a) · R</td></tr>
  <tr><th>Normal (μ, σ)</th><td class="formula">X = μ + σ · √(−2 ln R₁) · cos(2π R₂)</td></tr>
  <tr><th>Gamma (k, θ)</th><td class="formula">X = −θ · ln(R₁ · R₂ · … · Rₖ)</td></tr>
- <tr><th>LCG</th><td class="formula">xᵢ = (a·xᵢ₋₁ + b) mod m, R = xᵢ / m</td></tr>
 </tbody></table></div></div></div>
 <div class="card"><div class="card-head"><h2>Simulation table</h2></div><div class="card-body"><div class="table-scroll"><table><thead><tr><th>Value</th><th>Formula</th></tr></thead><tbody>
  <tr><th>Arrival</th><td class="formula">previous arrival + inter-arrival (first customer at 0)</td></tr>
  <tr><th>Turnaround</th><td class="formula">end − arrival</td></tr>
  <tr><th>Waiting time</th><td class="formula">turnaround − service</td></tr>
  <tr><th>Response time</th><td class="formula">first start − arrival</td></tr>
- <tr><th>Utilization (class)</th><td class="formula">busy time ÷ Σ service</td></tr>
- <tr><th>Utilization (standard)</th><td class="formula">busy time ÷ end time</td></tr>
+ <tr><th>Utilization</th><td class="formula">busy time ÷ Σ service</td></tr>
+ <tr><th>Server idle</th><td class="formula">start − end of the previous customer on that server (0 at the start)</td></tr>
  <tr><th>Priority (random)</th><td class="formula">p where Lookup(p) ≤ R &lt; Cumulative(p), 1 = highest</td></tr>
  <tr><th>Preemptive resume</th><td class="formula">remaining = service − time already served</td></tr>
 </tbody></table></div></div></div>

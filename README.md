@@ -64,7 +64,7 @@ The first start takes about a minute (it downloads NuGet packages into the `queu
 4. **Rounding:** times can be rounded to whole numbers.
 5. **Servers:** one shared queue; when several servers are free, server 1 is used first.
 6. **Table:** turnaround = end − arrival, wait = turnaround − service, response = first start − arrival, and server idle time, with Sum and Average rows and a CSV download.
-7. **Utilization:** class = busy ÷ Σ service; standard = busy ÷ end time.
+7. **Utilization** of each server = busy time ÷ Σ service; **server idle** = start − end of the previous customer on that server.
 
 | Customers | |
 |---|---|
@@ -72,7 +72,7 @@ The first start takes about a minute (it downloads NuGet packages into the `queu
 | Until closing | arrivals keep coming until the closing time (60 minutes by default) |
 | Fixed | a number you choose (1 to 1,000) |
 
-**Random numbers:** Ran# (4-decimal numbers, new every run; **Run again** gives a new table) or the **LCG** xᵢ = (a·xᵢ₋₁ + b) mod m, R = xᵢ/m (standard constants, or a small m = 123, a = 5, b = 2). The same LCG seeds always give the same table.
+**Random numbers:** Ran# (4-decimal numbers between 0 and 1, new every run; **Run again** gives a new table).
 
 ### Preemptive priority
 
@@ -105,7 +105,6 @@ Each invalid input gets a plain message, and nothing is calculated from it.
 | Gamma k (simulator) | whole number 1–50 |
 | Priority probabilities | 0–1 each, adding up to 1 |
 | Given priorities | whole numbers 1–9, one per customer |
-| LCG | 2 ≤ m ≤ 2³¹, 1 ≤ a < m, 0 ≤ b < m, 0 ≤ seed < m |
 
 ## Projects
 
