@@ -2,17 +2,12 @@ using QueueSimulator.Contracts;
 
 namespace QueueSimulator.Core.Simulation;
 
-/// <summary>
-/// Random priorities by Ran# ranges (the same idea as the Poisson lookup table).
-/// The cumulative probabilities split 0 … 1 into one range per priority:
-/// a random number R in [Lookup, Cumulative) gives that priority.
-/// Example with 0.33 / 0.33 / 0.34:  R &lt; 0.33 → 1,  R &lt; 0.66 → 2,  otherwise → 3.
-/// </summary>
+/// <summary>Random priority: R in [Lookup, Cumulative) gives that priority. Example: R &lt; 0.33 → 1, R &lt; 0.66 → 2, else 3.</summary>
 public static class PriorityTable
 {
     public const int MaxLevels = 9;
 
-    // The probabilities may add up to 1 ± 0.001 (for example 0.33 + 0.33 + 0.34).
+    // Allowed error in the sum.
     private const double Tolerance = 1e-3;
 
     public static IReadOnlyList<PriorityRow> Build(IReadOnlyList<double> probabilities)
@@ -25,7 +20,7 @@ public static class PriorityTable
             double from = cumulative;
             cumulative = cumulative + probabilities[i];
 
-            // The last range always ends at 1, so every R gets a priority even with rounded inputs.
+            // The last range always ends at 1.
             bool isLast = i == probabilities.Count - 1;
             double to = isLast ? 1 : cumulative;
 
@@ -48,7 +43,7 @@ public static class PriorityTable
         return table[table.Count - 1].Priority;
     }
 
-    /// <summary>2 to 9 levels, each probability between 0 and 1, adding up to 1.</summary>
+    /// <summary>2–9 levels, each 0–1, adding up to 1.</summary>
     public static List<ValidationIssueDto> Validate(IReadOnlyList<double>? probabilities)
     {
         var issues = new List<ValidationIssueDto>();

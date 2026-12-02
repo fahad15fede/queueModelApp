@@ -1,5 +1,4 @@
-@* Column chart: one column per customer (single or stacked), an optional average line, and a tooltip on hover.
-   Used for the waiting time, inter-arrival time and turnaround time graphs. *@
+@* Column chart: one column per customer, average line and hover tooltip. *@
 @using static QueueSimulator.Web.Services.ChartMath
 
 @if (LegendKeys.Count > 0)
@@ -28,7 +27,7 @@
         @for (int i = 0; i < Data.Count; i++)
         {
             ColumnDatum column = Data[i];
-            bool dimmed = hover.HasValue && hover.Value != i;   // fade the other columns while one is hovered
+            bool dimmed = hover.HasValue && hover.Value != i;   // fade the others on hover
 
             <g class="@(dimmed ? "dim" : "")">
                 @foreach (ColumnPart part in PartsOf(column, i))
@@ -57,7 +56,7 @@
         <text x="@N(L + PlotW / 2)" y="@(H - 4)" class="axis-title">@XTitle</text>
         <text x="12" y="@N(T + PlotH / 2)" class="axis-title" transform="rotate(-90 12 @N(T + PlotH / 2))">@YTitle</text>
 
-        @* Invisible hover areas, one per customer (wider than the column, so they are easy to hit) *@
+        @* Invisible hover areas *@
         @for (int i = 0; i < Data.Count; i++)
         {
             int index = i;
@@ -92,10 +91,10 @@
 @code {
     [Parameter, EditorRequired] public IReadOnlyList<ColumnDatum> Data { get; set; } = new List<ColumnDatum>();
 
-    /// <summary>The stacked parts from bottom to top (one entry for a simple column chart).</summary>
+    /// <summary>Stacked parts, bottom to top.</summary>
     [Parameter] public IReadOnlyList<ChartKey> Series { get; set; } = new List<ChartKey>();
 
-    /// <summary>The legend. By default the series, when there are two or more.</summary>
+    /// <summary>Legend (default: the series).</summary>
     [Parameter] public IReadOnlyList<ChartKey>? Legend { get; set; }
 
     [Parameter] public double? Average { get; set; }
@@ -107,10 +106,10 @@
     [Parameter] public string Label { get; set; } = "";
     [Parameter] public Func<double, string> Format { get; set; } = value => value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
 
-    /// <summary>One coloured piece of a column, ready to draw.</summary>
+    /// <summary>One coloured piece of a column.</summary>
     private sealed record ColumnPart(double X, double Top, double Bottom, bool RoundTop, string Css);
 
-    // Chart size in SVG units: width, height and the margins left, right, top and bottom.
+    // Chart size and margins.
     private const double W = 560;
     private const double H = 240;
     private const double L = 48;
@@ -120,11 +119,11 @@
     private const double PlotW = W - L - R;
     private const double PlotH = H - T - B;
 
-    private int? hover;                             // the customer under the mouse (null = none)
+    private int? hover;                             // hovered customer
     private List<double> yTicks = new List<double> { 0, 1 };
-    private double yTop = 1;                        // the value at the top of the y axis
+    private double yTop = 1;                        // top of the y axis
 
-    /// <summary>Works out the y axis again whenever new data arrives.</summary>
+    /// <summary>Recalculates the y axis for new data.</summary>
     protected override void OnParametersSet()
     {
         double highest = Average ?? 0;
@@ -154,20 +153,20 @@
             {
                 return Series;
             }
-            return new List<ChartKey>(); // one series needs no legend; the title names it
+            return new List<ChartKey>(); // no legend for one series
         }
     }
 
-    /// <summary>The y position (in SVG units) of a value.</summary>
+    /// <summary>y position of a value.</summary>
     private double Y(double value)
     {
         return T + PlotH - value / yTop * PlotH;
     }
 
-    /// <summary>The width given to each customer.</summary>
+    /// <summary>Width per customer.</summary>
     private double Slot => Data.Count > 0 ? PlotW / Data.Count : PlotW;
 
-    /// <summary>Thin columns: at most 24 wide, leaving space between them.</summary>
+    /// <summary>Column width (max 24).</summary>
     private double BarWidth => Math.Max(Math.Min(24, Slot * 0.62), 0.6);
 
     private double BarX(int index)
@@ -175,12 +174,12 @@
         return L + index * Slot + (Slot - BarWidth) / 2;
     }
 
-    /// <summary>The coloured pieces of one column, from the bottom up. Stacked pieces have a 2-unit gap between them.</summary>
+    /// <summary>Pieces of one column, bottom up.</summary>
     private List<ColumnPart> PartsOf(ColumnDatum column, int index)
     {
         var parts = new List<ColumnPart>();
         double x = BarX(index);
-        double below = 0;   // total of the parts already drawn under this one
+        double below = 0;   // total of the parts below
 
         for (int p = 0; p < column.Parts.Count; p++)
         {
@@ -226,7 +225,7 @@
         return parts;
     }
 
-    /// <summary>Which customer numbers get a label under the axis (about 8 labels at most).</summary>
+    /// <summary>Customers that get an axis label (about 8).</summary>
     private List<int> XLabelIndexes()
     {
         var indexes = new List<int>();

@@ -3,7 +3,7 @@ using QueueSimulator.Api;
 using QueueSimulator.Core;
 using QueueSimulator.Core.Simulation;
 
-// Starts the web server. It serves the pages (Blazor) and the API on http://localhost:5100.
+// Starts the web server (pages + API) on http://localhost:5100.
 var builder = WebApplication.CreateBuilder(args);
 
 // Send enums as text ("MM1", "Poisson") instead of numbers.

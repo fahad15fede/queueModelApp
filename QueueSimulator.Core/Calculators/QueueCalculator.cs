@@ -2,12 +2,7 @@ using QueueSimulator.Contracts;
 
 namespace QueueSimulator.Core;
 
-// ---------------------------------------------------------------------------
-// Queue formulas
-//   λ = arrival rate, μ = service rate, c = number of servers
-//   a = λ / μ        (offered load)
-//   ρ = λ / (c × μ)  (utilization of each server, must be below 1)
-// ---------------------------------------------------------------------------
+// Queue formulas. λ = arrival rate, μ = service rate, c = servers, a = λ/μ, ρ = λ/(cμ).
 
 /// <summary>M/M/1: Lq = ρ² / (1 − ρ)</summary>
 public static class Mm1Calculator
@@ -42,9 +37,9 @@ public static class Gg1Calculator
 }
 
 /// <summary>
-/// M/M/c (Erlang C).
-///   P0 = 1 / [ Σ (n = 0 to c−1) aⁿ/n!  +  aᶜ / (c! × (1 − ρ)) ]
-///   Pw = aᶜ / (c! × (1 − ρ)) × P0      (probability that an arriving customer has to wait)
+/// M/M/c (Erlang C):
+///   P0 = 1 / [ Σ aⁿ/n! (n = 0 … c−1) + aᶜ / (c!(1 − ρ)) ]
+///   Pw = aᶜ / (c!(1 − ρ)) × P0
 ///   Lq = Pw × ρ / (1 − ρ)
 /// </summary>
 public static class MmcCalculator
@@ -53,7 +48,7 @@ public static class MmcCalculator
     {
         double rho = a / c;
 
-        // Sum of aⁿ/n! for n = 0 … c−1. "term" holds aⁿ/n! and is updated step by step.
+        // Sum of aⁿ/n! for n = 0 … c−1.
         double sum = 0;
         double term = 1; // a⁰/0! = 1
         for (int n = 0; n < c; n++)
@@ -72,7 +67,7 @@ public static class MmcCalculator
     }
 }
 
-/// <summary>Allen–Cunneen approximation for M/G/c and G/G/c: Lq ≈ Lq(M/M/c) × (Ca² + Cs²) / 2</summary>
+/// <summary>Allen–Cunneen (M/G/c, G/G/c): Lq ≈ Lq(M/M/c) × (Ca² + Cs²) / 2</summary>
 public static class AllenCunneen
 {
     public static double Lq(double lqMmc, double ca2, double cs2)
@@ -81,7 +76,7 @@ public static class AllenCunneen
     }
 }
 
-/// <summary>Chooses the right formula for the model and number of servers, and works out ρ, Lq, L, Wq and W.</summary>
+/// <summary>Picks the formula for the model and works out ρ, Lq, L, Wq and W.</summary>
 public sealed class QueueCalculator
 {
     public CalculationResponse Calculate(ResolutionResponse r)
@@ -91,7 +86,7 @@ public sealed class QueueCalculator
             throw new ArgumentException("Configuration is not calculation-ready.");
         }
 
-        // 1. Basic values. All times are in seconds here.
+        // 1. Basic values (times in seconds).
         int c = Math.Max(r.Servers, 1);
         double lambda = r.Arrival.Rate!.Value;   // arrival rate λ
         double mu = r.Service.Rate!.Value;       // service rate μ
@@ -105,7 +100,7 @@ public sealed class QueueCalculator
 
         bool stable = rho < 1;
 
-        // Squared coefficients of variation (1 for exponential times).
+        // Ca² and Cs² (1 for exponential).
         double ca2 = r.Arrival.CvSquared ?? 1;
         double cs2 = r.Service.CvSquared ?? 1;
 
@@ -116,10 +111,10 @@ public sealed class QueueCalculator
         double? p0 = null;
         double? probabilityWait = null;
 
-        // 2. Lq from the formula of the model.
+        // 2. Lq from the model's formula.
         if (c == 1)
         {
-            // One server: M/M/1, M/G/1 (Pollaczek–Khinchine) or the G/G/1 approximation.
+            // One server: M/M/1, M/G/1 or G/G/1.
             if (r.Model == QueueModel.MM1)
             {
                 method = "Mm1Exact";
@@ -154,17 +149,17 @@ public sealed class QueueCalculator
                     lq = Gg1Calculator.Lq(rho, ca2, cs2);
                 }
 
-                p0 = 1 - rho; // with one server, the system is empty for a fraction 1 − ρ of the time
+                p0 = 1 - rho; // P0 = 1 − ρ
 
                 if (r.Model != QueueModel.GG1)
                 {
-                    probabilityWait = rho; // with Poisson arrivals, an arrival finds the server busy with probability ρ
+                    probabilityWait = rho; // Pw = ρ
                 }
             }
         }
         else
         {
-            // Several servers: Erlang C for M/M/c, Allen–Cunneen for M/G/c and G/G/c.
+            // Several servers: Erlang C or Allen–Cunneen.
             if (r.Model == QueueModel.MM1)
             {
                 method = "MmcErlangC";
@@ -205,7 +200,7 @@ public sealed class QueueCalculator
             }
         }
 
-        // 3. Little's law: Wq = Lq / λ, W = Wq + 1/μ, L = λ × W.
+        // 3. Wq = Lq / λ, W = Wq + 1/μ, L = λW.
         double? wq = lq / lambda;
         double? w = wq + r.Service.Mean;
         double? l = lambda * w;
@@ -219,7 +214,7 @@ public sealed class QueueCalculator
             }
         }
 
-        // 4. Working steps shown on the Working tab.
+        // 4. Steps for the Working tab.
         var steps = new List<string>();
         steps.Add("λ = 1/E[A]; μ = 1/E[S]");
         if (c > 1)

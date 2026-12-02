@@ -3,19 +3,15 @@ using QueueSimulator.Contracts;
 namespace QueueSimulator.Core.Simulation;
 
 /// <summary>
-/// Poisson inter-arrival times by table lookup.
-///     P(x)          = e^(−λ) × λˣ / x!        for x = 0, 1, 2, …
-///     Cumulative(x) = P(0) + P(1) + … + P(x)
-///     Lookup(x)     = Cumulative(x − 1)        (Lookup(0) = 0)
-/// Rows are added until the cumulative probability reaches 0.9999.
-/// A random number R gives the row where Lookup(x) ≤ R &lt; Cumulative(x); that x is the inter-arrival time.
+/// Poisson lookup table: P(x) = e^(−λ) λˣ / x!, Cumulative = P(0) + … + P(x), Lookup = previous Cumulative.
+/// Rows until Cumulative ≥ 0.9999. R in [Lookup, Cumulative) gives the inter-arrival time x.
 /// </summary>
 public static class PoissonTable
 {
     public const double Threshold = 0.9999;
     public const double MaxLambda = 100;
 
-    // A table is built once per λ and then reused.
+    // Built once per λ, then reused.
     private static readonly Dictionary<double, List<PoissonRow>> SavedTables = new();
     private static readonly object SaveLock = new();
 
@@ -40,7 +36,7 @@ public static class PoissonTable
 
             while (true)
             {
-                // P(x) = P(x − 1) × λ / x   (the same as e^(−λ) λˣ / x!, without large factorials)
+                // P(x) = P(x − 1) × λ / x
                 if (x > 0)
                 {
                     probability = probability * lambda / x;
@@ -62,7 +58,7 @@ public static class PoissonTable
         }
     }
 
-    /// <summary>Finds the row whose range [Lookup, Cumulative) contains R. Uses the last row if R is beyond the table.</summary>
+    /// <summary>The row where Lookup ≤ R &lt; Cumulative.</summary>
     public static PoissonRow Lookup(IReadOnlyList<PoissonRow> table, double r)
     {
         foreach (PoissonRow row in table)

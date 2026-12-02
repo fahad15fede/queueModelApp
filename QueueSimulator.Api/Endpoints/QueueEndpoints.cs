@@ -4,13 +4,7 @@ using QueueSimulator.Core.Simulation;
 
 namespace QueueSimulator.Api;
 
-/// <summary>
-/// The web addresses (endpoints) the pages call:
-///   GET  /api/options    – the models, distributions and units
-///   POST /api/resolve    – works out missing values (rate ↔ mean, σ ↔ variance, a and b, k and θ …)
-///   POST /api/calculate  – applies the queue formula (M/M/c, M/G/c, G/G/c)
-///   POST /api/simulate   – runs the simulation and returns the table, Gantt chart and graph data
-/// </summary>
+/// <summary>API endpoints: options, resolve (missing values), calculate (formulas), simulate.</summary>
 public static class QueueEndpoints
 {
     public static void MapQueueEndpoints(this WebApplication app)

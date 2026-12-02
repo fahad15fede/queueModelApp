@@ -2,23 +2,19 @@ using System.Globalization;
 
 namespace QueueSimulator.Web.Services;
 
-/// <summary>A legend entry: the series name and the CSS class that gives its colour. Line = shown as a line, not a box.</summary>
+/// <summary>Legend entry: name and colour class.</summary>
 public sealed record ChartKey(string Name, string Css, bool Line = false);
 
-/// <summary>
-/// One column of a column chart (one customer).
-/// Parts are stacked from bottom to top (one part for a simple column).
-/// Css can give a single-part column its own colour (for example its priority); Note is an extra tooltip line.
-/// </summary>
+/// <summary>One column (one customer); Parts are stacked bottom to top.</summary>
 public sealed record ColumnDatum(int Key, IReadOnlyList<double> Parts, string? Css = null, string? Note = null);
 
-/// <summary>A step line: each point's value holds until the next point (for example the queue length).</summary>
+/// <summary>Step line: each value holds until the next point.</summary>
 public sealed record StepSeries(string Name, string Css, IReadOnlyList<(double X, double Y)> Points);
 
-/// <summary>Small helpers for drawing the charts: axis steps and column shapes.</summary>
+/// <summary>Chart helpers: axis steps and column shapes.</summary>
 public static class ChartMath
 {
-    /// <summary>A round step size (1, 2, 2.5 or 5 × 10ⁿ) so that about "count" steps cover the range.</summary>
+    /// <summary>Round axis step (1, 2, 2.5 or 5 × 10ⁿ).</summary>
     public static double NiceStep(double range, int count = 4)
     {
         if (!(range > 0) || !double.IsFinite(range))
@@ -54,7 +50,7 @@ public static class ChartMath
         return nice * power;
     }
 
-    /// <summary>Axis values 0, step, 2 × step, … up to the first value at or above max.</summary>
+    /// <summary>Axis values 0, step, 2 × step … up to max.</summary>
     public static List<double> Ticks(double max, int count = 4)
     {
         if (!(max > 0))
@@ -77,14 +73,14 @@ public static class ChartMath
         return ticks;
     }
 
-    /// <summary>A whole-number step (for customer numbers or counts) that gives at most about "count" labels.</summary>
+    /// <summary>Whole-number axis step.</summary>
     public static int IntegerStep(double range, int count = 8)
     {
         int step = (int)Math.Ceiling(NiceStep(range, count));
         return Math.Max(1, step);
     }
 
-    /// <summary>The SVG shape of a column: straight at the bottom, with 4 px rounded corners at the top.</summary>
+    /// <summary>SVG column shape with rounded top corners.</summary>
     public static string Column(double x, double width, double top, double bottom, bool roundTop = true)
     {
         double height = bottom - top;
@@ -99,7 +95,7 @@ public static class ChartMath
             r = Math.Min(4, Math.Min(width / 2, height));
         }
 
-        // Up the left side, round the top-left corner, across the top, round the top-right corner, down the right side.
+        // Left side, top corners, right side.
         return $"M{N(x)} {N(bottom)}"
              + $"V{N(top + r)}"
              + $"Q{N(x)} {N(top)} {N(x + r)} {N(top)}"
@@ -108,7 +104,7 @@ public static class ChartMath
              + $"V{N(bottom)}Z";
     }
 
-    /// <summary>A number with at most 2 decimals, for SVG coordinates.</summary>
+    /// <summary>Number with at most 2 decimals.</summary>
     public static string N(double value)
     {
         return Math.Round(value, 2).ToString(CultureInfo.InvariantCulture);

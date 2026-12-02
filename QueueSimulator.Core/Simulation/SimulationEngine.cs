@@ -2,10 +2,7 @@ using QueueSimulator.Contracts;
 
 namespace QueueSimulator.Core.Simulation;
 
-/// <summary>
-/// Random numbers like a calculator's Ran# key: between 0 and 1, rounded to 4 decimals,
-/// so every row of the table can be checked by hand.
-/// </summary>
+/// <summary>Ran#: a random number between 0 and 1 with 4 decimals.</summary>
 public sealed class CalculatorRandom : IRandomSource
 {
     private readonly Random random;
@@ -15,7 +12,7 @@ public sealed class CalculatorRandom : IRandomSource
         random = new Random(seed);
     }
 
-    /// <summary>How many random numbers have been used.</summary>
+    /// <summary>Random numbers used so far.</summary>
     public int Count { get; private set; }
 
     public double NextR()
@@ -26,25 +23,17 @@ public sealed class CalculatorRandom : IRandomSource
     }
 }
 
-/// <summary>
-/// Customer-by-customer queue simulation with c identical servers and one shared queue.
-///
-/// Step 1 – random times for every customer:
-///     customer 1 arrives at 0; for every other customer, arrival = previous arrival + inter-arrival time.
-///     Every customer also gets a service time, and (with random priority) a priority.
-/// Step 2 – how many customers: one per row of the Poisson table, a fixed number, or until the closing time.
-/// Step 3 – the event loop (see <see cref="EventLoop"/>): arrivals and departures in time order.
-/// </summary>
+/// <summary>Queue simulation: c servers, one shared queue, customer by customer.</summary>
 public sealed class SimulationEngine
 {
     public const int MaxCustomers = 1000;
     public const int MaxServers = 20;
     public const double MaxCloseTime = 100_000;
 
-    // Two times closer than this are treated as equal.
+    // Times closer than this count as equal.
     private const double Eps = 1e-9;
 
-    /// <summary>Runs the simulation. (The simulation-vs-theory comparison in TheoryComparer is not used by the app.)</summary>
+    /// <summary>Runs the simulation.</summary>
     public SimulationResponse Run(SimulationRequest q)
     {
         return Simulate(q);
@@ -52,7 +41,7 @@ public sealed class SimulationEngine
 
     public SimulationResponse Simulate(SimulationRequest q)
     {
-        // 0. Check the inputs first.
+        // 0. Check the inputs.
         List<ValidationIssueDto> issues = Validate(q);
         if (issues.Count > 0)
         {
@@ -62,8 +51,7 @@ public sealed class SimulationEngine
         bool randomPriority = q.Priority.Mode == PriorityMode.Random;
         bool shared = q.Streams == RandomStreamMode.Shared;
 
-        // 1. Where the random numbers come from: the LCG or Ran#.
-        //    Arrivals, service and priorities each get their own list (stream) unless "shared" is chosen.
+        // 1. Random number source: Ran# or LCG (separate list for arrivals, service and priority).
         IRandomSource arrivalSource;
         IRandomSource serviceSource;
         IRandomSource prioritySource;
@@ -119,7 +107,7 @@ public sealed class SimulationEngine
             priorityTable = PriorityTable.Build(q.Priority.Probabilities);
         }
 
-        // 2. How many customers to generate.
+        // 2. Number of customers.
         int target;
         if (q.CustomerMode == CustomerCountMode.PoissonTable)
         {
@@ -134,7 +122,7 @@ public sealed class SimulationEngine
             target = MaxCustomers;           // "until closing": stops at the closing time (below)
         }
 
-        // 3. Random times (and priorities) for every customer, in customer order.
+        // 3. Random times and priorities for each customer.
         var interArrivals = new List<double>();
         var services = new List<double>();
         var arrivalNumbers = new List<IReadOnlyList<double>>();
@@ -148,7 +136,7 @@ public sealed class SimulationEngine
         {
             for (int i = 0; i < target; i++)
             {
-                // Inter-arrival time: 0 for the first customer.
+                // Inter-arrival time (0 for customer 1).
                 double gap;
                 IReadOnlyList<double> numbersUsed;
                 if (i == 0)
@@ -163,7 +151,7 @@ public sealed class SimulationEngine
                     numbersUsed = arrivalTime.RandomNumbers;
                 }
 
-                // "Until closing": no customer may arrive after the closing time.
+                // Stop at the closing time.
                 if (q.CustomerMode == CustomerCountMode.UntilTime && i > 0 && lastArrival + gap > q.CloseTime + Eps)
                 {
                     break;
@@ -178,7 +166,7 @@ public sealed class SimulationEngine
                 services.Add(RoundTime(serviceTime.Value, q.RoundTimes));
                 serviceNumbers.Add(serviceTime.RandomNumbers);
 
-                // Random priority: one more random number, looked up in the priority table.
+                // Random priority from the priority table.
                 if (randomPriority)
                 {
                     double r = prioritySource.NextR();
@@ -202,7 +190,7 @@ public sealed class SimulationEngine
             warnings.AddRange(LcgWarnings(q, arrivalLcg, serviceLcg, priorityLcg, randomPriority));
         }
 
-        // Given priorities: one typed priority per customer.
+        // Given priorities: one per customer.
         if (q.Priority.Mode == PriorityMode.Given)
         {
             int customers = interArrivals.Count;
@@ -217,7 +205,7 @@ public sealed class SimulationEngine
             }
         }
 
-        // 4. Run the event loop on these times.
+        // 4. Run the event loop.
         List<int>? priorityList = null;
         if (q.Priority.Mode != PriorityMode.None)
         {
@@ -232,15 +220,11 @@ public sealed class SimulationEngine
 
         SimulationResponse result = FromTimes(interArrivals, services, q.Servers, arrivalNumbers, serviceNumbers, priorityList, priorityNumberList);
 
-        // Same result, plus the warnings and the two lookup tables.
+        // Add the warnings and lookup tables.
         return result with { Warnings = warnings, PoissonTable = poissonTable, PriorityTable = priorityTable };
     }
 
-    /// <summary>
-    /// Runs the event loop on given inter-arrival and service times (customer 1 always arrives at 0).
-    /// Without priorities it is first come, first served; with priorities it is preemptive priority (1 = highest).
-    /// Also used by the tests to check tables that were solved by hand.
-    /// </summary>
+    /// <summary>Runs the event loop on given times. No priorities = FCFS; with priorities = preemptive.</summary>
     public static SimulationResponse FromTimes(
         IReadOnlyList<double> interArrivals,
         IReadOnlyList<double> services,
@@ -256,18 +240,13 @@ public sealed class SimulationEngine
     }
 
     /// <summary>
-    /// The event loop. The next event is always the earliest arrival or departure
-    /// (when both happen at the same time, the departure is handled first, so the freed server can take the arriving customer).
-    ///   • Arrival: the customer takes the lowest-numbered free server (server 1 first). If none is free:
-    ///       – without priority it joins the queue;
-    ///       – with preemptive priority it stops a customer of lower priority (larger number), if there is one.
-    ///         The stopped customer goes back to the queue and later finishes only its remaining service.
-    ///   • Departure: the server takes the next customer from the queue: highest priority first,
-    ///     and among equal priorities the one that arrived first.
+    /// Handles arrivals and departures in time order (departure first on a tie).
+    /// Arrival: free server (server 1 first), else preempt a lower priority, else queue.
+    /// Departure: the server takes the next customer from the queue.
     /// </summary>
     private sealed class EventLoop
     {
-        // Customers are numbered 0 … n−1 here (customer 1 in the table is index 0).
+        // Customer 1 is index 0.
         private readonly int n;
         private readonly int c;
         private readonly bool preemptive;
@@ -277,16 +256,16 @@ public sealed class SimulationEngine
         private readonly int[] priority;
         private readonly double[] arrival;
 
-        private readonly double[] firstStart;     // when the customer first started service (−1 = not yet)
+        private readonly double[] firstStart;     // first service start (−1 = not yet)
         private readonly double[] end;            // when the customer finished
-        private readonly int[] finishedOnServer;  // the server that finished the customer
-        private readonly double[] idleBefore;     // how long the server was idle before this customer started
+        private readonly int[] finishedOnServer;  // server that finished the customer
+        private readonly double[] idleBefore;     // server idle time before this customer
         private readonly double[] remaining;      // service time still needed
-        private readonly int[] preemptions;       // how many times the customer was stopped
+        private readonly int[] preemptions;       // times the customer was stopped
 
-        private readonly int[] customerOnServer;  // customer being served on each server (−1 = free)
-        private readonly double[] serviceEndsAt;  // when the current service on each server ends
-        private readonly double[] pieceStart;     // when the current piece of service started
+        private readonly int[] customerOnServer;  // customer on each server (−1 = free)
+        private readonly double[] serviceEndsAt;  // when each server's service ends
+        private readonly double[] pieceStart;     // start of the current service piece
         private readonly double[] serverFreeSince;
 
         private readonly List<int> queue = new List<int>();
@@ -345,7 +324,7 @@ public sealed class SimulationEngine
         {
             while (nextArrival < n || AnyServerBusy())
             {
-                // The server whose customer finishes first (lowest server number on a tie).
+                // Next departure (lowest server number on a tie).
                 int departureServer = -1;
                 double departureTime = double.PositiveInfinity;
                 for (int s = 0; s < c; s++)
@@ -404,7 +383,7 @@ public sealed class SimulationEngine
             nextArrival = nextArrival + 1;
             inSystem = inSystem + 1;
 
-            // 1. A free server? Take the lowest-numbered one.
+            // 1. Free server: take the lowest-numbered one.
             int freeServer = FirstFreeServer();
             if (freeServer >= 0)
             {
@@ -412,7 +391,7 @@ public sealed class SimulationEngine
                 return;
             }
 
-            // 2. Preemptive priority: stop a customer of lower priority, if there is one.
+            // 2. Preemptive priority: stop a lower-priority customer.
             if (preemptive)
             {
                 int s = FindServerToPreempt(customer);
@@ -422,15 +401,14 @@ public sealed class SimulationEngine
 
                     if (time > pieceStart[s] + Eps)
                     {
-                        // Save the piece of service already given, and what is still needed.
+                        // Save the served piece and the remaining service.
                         segments.Add(new ServiceSegment(stopped + 1, s + 1, pieceStart[s], time, true));
                         remaining[stopped] = remaining[stopped] - (time - pieceStart[s]);
                         preemptions[stopped] = preemptions[stopped] + 1;
                     }
                     else if (remaining[stopped] >= service[stopped] - Eps)
                     {
-                        // It only took the server at this same moment (a departure and this arrival at the same time):
-                        // not a real preemption, so its first start is when it really starts later.
+                        // Started at this same moment: not a real preemption.
                         firstStart[stopped] = -1;
                     }
 
@@ -441,7 +419,7 @@ public sealed class SimulationEngine
                 }
             }
 
-            // 3. Otherwise wait in the queue.
+            // 3. Otherwise join the queue.
             queue.Add(customer);
         }
 
@@ -457,7 +435,7 @@ public sealed class SimulationEngine
             serviceEndsAt[s] = time + remaining[customer];
         }
 
-        /// <summary>True if customer a should be served before customer b: higher priority (smaller number) first, then earlier arrival.</summary>
+        /// <summary>True if a goes before b: higher priority first, then earlier arrival.</summary>
         private bool ComesBefore(int a, int b)
         {
             if (priority[a] != priority[b])
@@ -486,7 +464,7 @@ public sealed class SimulationEngine
             return customer;
         }
 
-        /// <summary>The server whose customer the arriving customer may stop: the lowest priority in service, then the latest arrival. −1 if none.</summary>
+        /// <summary>Server whose customer can be stopped (lowest priority, latest arrival). −1 if none.</summary>
         private int FindServerToPreempt(int arrivingCustomer)
         {
             int chosen = -1;
@@ -495,7 +473,7 @@ public sealed class SimulationEngine
                 int current = customerOnServer[s];
                 if (priority[current] <= priority[arrivingCustomer])
                 {
-                    continue; // same or higher priority: cannot be stopped
+                    continue; // cannot stop an equal or higher priority
                 }
                 if (chosen < 0 || ComesBefore(customerOnServer[chosen], current))
                 {
@@ -529,7 +507,7 @@ public sealed class SimulationEngine
             return false;
         }
 
-        /// <summary>Saves the queue length after an event (several events at the same time keep only the last one).</summary>
+        /// <summary>Saves the queue length after each event.</summary>
         private void RecordQueueLength(double time)
         {
             var point = new QueueLengthPoint(time, queue.Count, inSystem);
@@ -544,7 +522,7 @@ public sealed class SimulationEngine
             }
         }
 
-        /// <summary>Time-average of the queue length (or the number in the system) = area under the step line ÷ end time.</summary>
+        /// <summary>Time-average = area under the line ÷ end time.</summary>
         private double TimeAverage(bool waitingOnly, double endTime)
         {
             if (endTime <= 0)
@@ -566,14 +544,14 @@ public sealed class SimulationEngine
             IReadOnlyList<IReadOnlyList<double>>? serviceR,
             IReadOnlyList<IReadOnlyList<double>>? priorityR)
         {
-            // 1. One table row per customer.
+            // 1. Table rows.
             var rows = new List<SimulationRow>();
             for (int i = 0; i < n; i++)
             {
                 double turnaround = end[i] - arrival[i];     // TAT = end − arrival
                 double response = firstStart[i] - arrival[i]; // response = first start − arrival
 
-                // Wait = TAT − service (without a preemption this is exactly start − arrival).
+                // Wait = TAT − service.
                 double wait;
                 if (preemptions[i] == 0)
                 {
@@ -604,7 +582,7 @@ public sealed class SimulationEngine
             }
             double totalService = service.Sum();
 
-            // 2. Each server: customers served, busy time, and both utilizations.
+            // 2. Per server: customers, busy time, utilization.
             var serverSummaries = new List<ServerSummary>();
             double totalBusy = 0;
             for (int s = 0; s < c; s++)
@@ -654,7 +632,7 @@ public sealed class SimulationEngine
                     endTime);
             }
 
-            // 4. Averages for each priority level.
+            // 4. Averages per priority.
             List<PriorityGroup>? groups = null;
             if (preemptive)
             {
@@ -691,7 +669,7 @@ public sealed class SimulationEngine
         }
     }
 
-    /// <summary>Which distributions each process may use. M arrivals: Poisson table or Exponential. M service: Exponential. G: Uniform, Gamma or Normal.</summary>
+    /// <summary>Distributions allowed for M (Poisson/Exponential) and G (Uniform, Gamma, Normal).</summary>
     public static IReadOnlyList<DistributionKind> Allowed(QueueModel model, bool arrival)
     {
         if (CourseDistributionPolicy.RequiredLetter(model, arrival) == 'G')
@@ -705,7 +683,7 @@ public sealed class SimulationEngine
         return new[] { DistributionKind.Exponential };
     }
 
-    /// <summary>Checks every input and returns a plain message for each problem.</summary>
+    /// <summary>Checks the inputs and returns error messages.</summary>
     public static List<ValidationIssueDto> Validate(SimulationRequest q)
     {
         var issues = new List<ValidationIssueDto>();
@@ -716,7 +694,7 @@ public sealed class SimulationEngine
             return issues;
         }
 
-        // An unknown model or option makes every other rule meaningless, so it is the only message.
+        // Unknown option: show only this message.
         bool known = Enum.IsDefined(q.Model) && Enum.IsDefined(q.CustomerMode) && Enum.IsDefined(q.Source)
                      && Enum.IsDefined(q.Streams) && Enum.IsDefined(q.Priority.Mode) && Enum.IsDefined(q.Unit);
         if (!known)
@@ -780,7 +758,7 @@ public sealed class SimulationEngine
         return issues;
     }
 
-    /// <summary>Checks that the distribution suits the model (M or G) and that its values are valid.</summary>
+    /// <summary>Checks the distribution and its values.</summary>
     private static void ValidateProcess(List<ValidationIssueDto> issues, SimulationRequest q, SimulationProcessDto process, bool arrival)
     {
         string role = arrival ? "arrival" : "service";
@@ -828,7 +806,7 @@ public sealed class SimulationEngine
         return value;
     }
 
-    /// <summary>A response with only the error messages.</summary>
+    /// <summary>Response with errors only.</summary>
     private static SimulationResponse Empty(List<ValidationIssueDto> issues)
     {
         return new SimulationResponse(
@@ -841,7 +819,7 @@ public sealed class SimulationEngine
             issues);
     }
 
-    /// <summary>Warns when an LCG list was used for more numbers than its cycle, so its numbers started repeating.</summary>
+    /// <summary>Warns when the LCG numbers start repeating.</summary>
     private static List<string> LcgWarnings(SimulationRequest q, LcgGenerator arrival, LcgGenerator service, LcgGenerator priority, bool usesPriority)
     {
         var warnings = new List<string>();

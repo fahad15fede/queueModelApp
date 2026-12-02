@@ -1,6 +1,6 @@
 <section class="process @(Arrival?"arrival":"service")">
 <h3>@Title <span class="symbol">@(Arrival?"λ":"μ")</span></h3>
-<label class="field"><span class="label">Distribution</span><select value="@Input.Distribution" @onchange="DistributionChanged">@foreach(var d in Distributions){<option value="@d">@CourseDistributionPolicy.Label(d)</option>}</select></label>
+<label class="field"><span class="label">Distribution</span><select value="@Input.Distribution" @onchange="DistributionChanged">@foreach(var d in Distributions){<option value="@d">@(Arrival && CourseDistributionPolicy.IsMarkovian(d) ? "Poisson / Exponential (M)" : CourseDistributionPolicy.Label(d))</option>}</select></label>
 @if(UsesParameters)
 {
  <div class="field given-as">

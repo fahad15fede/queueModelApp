@@ -1,5 +1,4 @@
-@* Step chart: values that stay the same until they change (for example the queue length over time).
-   Hovering shows the value of every line in that time interval. *@
+@* Step chart: values over time (e.g. queue length), with hover tooltip. *@
 @using static QueueSimulator.Web.Services.ChartMath
 
 @if (Series.Count >= 2)
@@ -38,7 +37,7 @@
             <path d="@AreaPath(Series[0])" class="area @Series[0].Css" />
         }
 
-        @* The lines (the first series is drawn last, so it is on top) *@
+        @* The lines (first series on top) *@
         @for (int i = Series.Count - 1; i >= 0; i--)
         {
             <path d="@LinePath(Series[i])" class="step @Series[i].Css" />
@@ -94,7 +93,7 @@
     [Parameter, EditorRequired] public IReadOnlyList<StepSeries> Series { get; set; } = new List<StepSeries>();
     [Parameter] public double XMax { get; set; }
 
-    /// <summary>Draw a light area under the first line.</summary>
+    /// <summary>Shade under the first line.</summary>
     [Parameter] public bool Area { get; set; }
 
     [Parameter] public double? Average { get; set; }
@@ -106,7 +105,7 @@
     [Parameter] public Func<double, string> Format { get; set; } = value => value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
     [Parameter] public Func<double, string> YFormat { get; set; } = value => value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
 
-    // Chart size in SVG units: width, height and the margins left, right, top and bottom.
+    // Chart size and margins.
     private const double W = 560;
     private const double H = 240;
     private const double L = 48;
@@ -116,15 +115,15 @@
     private const double PlotW = W - L - R;
     private const double PlotH = H - T - B;
 
-    private int? hover;                                  // the hovered time interval (null = none)
+    private int? hover;                                  // hovered interval
     private List<double> yTicks = new List<double> { 0, 1 };
     private double yTop = 1;
     private List<double> xTicks = new List<double>();
-    private List<double> times = new List<double>();    // every time a line changes, plus 0 and the end
+    private List<double> times = new List<double>();    // times where a line changes
 
     private double EndTime => XMax > 0 ? XMax : 1;
 
-    /// <summary>Works out the axes and hover intervals again whenever new data arrives.</summary>
+    /// <summary>Recalculates the axes for new data.</summary>
     protected override void OnParametersSet()
     {
         // Y axis: counts are whole numbers, so whole-number steps.
@@ -191,7 +190,7 @@
         return T + PlotH - value / yTop * PlotH;
     }
 
-    /// <summary>The value of a line at a given time (the last point at or before that time).</summary>
+    /// <summary>Value of a line at a given time.</summary>
     private static double ValueAt(StepSeries line, double time)
     {
         double value = 0;
@@ -209,7 +208,7 @@
         return value;
     }
 
-    /// <summary>The SVG path of a step line: across (H) to the next time, then up or down (V) to the new value.</summary>
+    /// <summary>SVG path of a step line.</summary>
     private string LinePath(StepSeries line)
     {
         if (line.Points.Count == 0)
@@ -228,7 +227,7 @@
         return path.ToString();
     }
 
-    /// <summary>The line path closed down to the axis, for the light area.</summary>
+    /// <summary>Path for the shaded area.</summary>
     private string AreaPath(StepSeries line)
     {
         if (line.Points.Count == 0)

@@ -3,10 +3,10 @@ using QueueSimulator.Contracts;
 
 namespace QueueSimulator.Core.Simulation;
 
-/// <summary>One random time: its value, the random numbers R it used, and the worked formula.</summary>
+/// <summary>A random time, the R values used, and the working.</summary>
 public sealed record Variate(double Value, IReadOnlyList<double> RandomNumbers, string Working);
 
-/// <summary>The settings of one distribution (mean, σ, a, b, k, θ), in the simulation's time unit.</summary>
+/// <summary>Distribution settings: mean, σ, a, b, k, θ.</summary>
 public sealed record DistributionSpec(
     DistributionKind Kind,
     double Mean = 0,
@@ -37,20 +37,12 @@ public sealed record DistributionSpec(
     }
 }
 
-/// <summary>
-/// Turns random numbers R into random times. The formula depends on the distribution:
-///     Poisson (λ):     table lookup, x where Lookup(x) ≤ R &lt; Cumulative(x)
-///     Exponential (μ): X = −μ × ln(R)
-///     Uniform (a, b):  X = a + (b − a) × R
-///     Normal (μ, σ):   X = μ + σ × √(−2 ln R₁) × cos(2π R₂)   (Box–Muller; a negative time is drawn again)
-///     Gamma (k, θ):    X = −θ × ln(R₁ × R₂ × … × Rₖ)
-/// ln(0) is undefined, so an R of 0 is skipped and the next R is used.
-/// </summary>
+/// <summary>Turns random numbers R into random times, using the formula of each distribution.</summary>
 public static class VariateGenerator
 {
     public const int MaxGammaShape = 50;
 
-    /// <summary>The largest mean, b, σ or θ the simulator accepts.</summary>
+    /// <summary>Largest allowed mean, b, σ or θ.</summary>
     public const double MaxTime = 1_000_000;
 
     private const int MaxRedraws = 1000;
@@ -77,7 +69,7 @@ public static class VariateGenerator
         }
     }
 
-    /// <summary>Checks the settings of a distribution and returns a message for every wrong value.</summary>
+    /// <summary>Checks the distribution settings.</summary>
     public static List<ValidationIssueDto> Validate(DistributionSpec d)
     {
         var issues = new List<ValidationIssueDto>();
@@ -157,7 +149,7 @@ public static class VariateGenerator
         return issues;
     }
 
-    /// <summary>Generates the next random time from the distribution.</summary>
+    /// <summary>Next random time.</summary>
     public static Variate Next(DistributionSpec d, IRandomSource random)
     {
         List<ValidationIssueDto> issues = Validate(d);
@@ -187,7 +179,7 @@ public static class VariateGenerator
         return new Variate(x, new List<double> { r }, working);
     }
 
-    /// <summary>x = the row of the Poisson table where Lookup ≤ R &lt; Cumulative.</summary>
+    /// <summary>Poisson: x from the lookup table.</summary>
     private static Variate Poisson(double lambda, IRandomSource random)
     {
         double r = random.NextR();
@@ -208,7 +200,7 @@ public static class VariateGenerator
         return new Variate(x, new List<double> { r }, working);
     }
 
-    /// <summary>X = μ + σ × √(−2 ln R₁) × cos(2π R₂). A negative time is not possible, so it is drawn again.</summary>
+    /// <summary>X = μ + σ × √(−2 ln R₁) × cos(2π R₂). Negative values are drawn again.</summary>
     private static Variate Normal(double mean, double sd, IRandomSource random)
     {
         var usedNumbers = new List<double>();
@@ -240,7 +232,7 @@ public static class VariateGenerator
         throw new InvalidOperationException("Could not draw a non-negative Normal time. The mean is too small compared with σ.");
     }
 
-    /// <summary>X = −θ × ln(R₁ × R₂ × … × Rₖ)   (the sum of k exponential times)</summary>
+    /// <summary>X = −θ × ln(R₁ × R₂ × … × Rₖ)</summary>
     private static Variate Gamma(int k, double theta, IRandomSource random)
     {
         var usedNumbers = new List<double>();
@@ -260,7 +252,7 @@ public static class VariateGenerator
         return new Variate(x, usedNumbers, working);
     }
 
-    /// <summary>Returns the next R that is not 0, because ln(0) is undefined.</summary>
+    /// <summary>Next R that is not 0 (ln 0 is undefined).</summary>
     private static double NonZero(IRandomSource random)
     {
         for (int i = 0; i < MaxRedraws; i++)
@@ -274,7 +266,7 @@ public static class VariateGenerator
         throw new InvalidOperationException("The generator keeps producing 0. Choose different LCG constants.");
     }
 
-    /// <summary>A number with up to 4 decimals, for the worked formula.</summary>
+    /// <summary>Number with up to 4 decimals.</summary>
     private static string N(double value)
     {
         return Math.Round(value, 4).ToString("0.####", CultureInfo.InvariantCulture);

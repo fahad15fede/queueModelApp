@@ -7,14 +7,7 @@ using QueueSimulator.Core.Simulation;
 
 namespace QueueSimulator.Web.Services;
 
-/// <summary>
-/// Answers the app's "api/..." requests inside the browser, so the website needs no server
-/// (this is what lets it run on GitHub Pages). It does the same as the API project:
-///   GET  api/options    – models, distributions and units
-///   POST api/resolve    – works out missing values
-///   POST api/calculate  – applies the queue formula
-///   POST api/simulate   – runs the simulation
-/// </summary>
+/// <summary>Answers the app's api/... requests in the browser, so no server is needed (GitHub Pages).</summary>
 public sealed class LocalApiHandler : HttpMessageHandler
 {
     private readonly ConfigurationValidator validator = new ConfigurationValidator();
@@ -116,7 +109,7 @@ public sealed class LocalApiHandler : HttpMessageHandler
         return new[] { new ValidationIssueDto("request", message) };
     }
 
-    /// <summary>A response with the value written as JSON, exactly as the API would send it.</summary>
+    /// <summary>JSON response, same as the API.</summary>
     private static HttpResponseMessage Reply(HttpStatusCode status, object value)
     {
         var response = new HttpResponseMessage(status);

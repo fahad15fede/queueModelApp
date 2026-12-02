@@ -1,5 +1,4 @@
-@* Gantt chart: one row per server, one box per piece of service, hatched boxes where the server is idle.
-   The numbers under each row are the start and end times of the boxes. *@
+@* Gantt chart: one row per server, start and end times under each box. *@
 
 <div class="gantt-scroll">
     <svg class="gantt" width="@Width" height="@Height" viewBox="0 0 @Width @Height" role="img" aria-label="Gantt chart: which customer each server serves over time">
@@ -45,7 +44,7 @@
                         </rect>
                         @if (box.Preempted)
                         {
-                            @* Orange edge: the customer was stopped here by a higher priority *@
+                            @* Orange edge = preempted *@
                             <rect x="@N(X(box.End) - 3)" y="@N(top)" width="3" height="@BarHeight" class="g-stopped" />
                         }
                         @if (boxWidth >= 22)
@@ -92,13 +91,13 @@
     [Parameter] public int Servers { get; set; } = 1;
     [Parameter] public double EndTime { get; set; }
 
-    /// <summary>Customer number → priority. Null when the run has no priorities.</summary>
+    /// <summary>Customer → priority (null = no priority).</summary>
     [Parameter] public IReadOnlyDictionary<int, int>? Priorities { get; set; }
 
     [Parameter] public Func<double, string> Format { get; set; } = value => value.ToString("0.##", CultureInfo.InvariantCulture);
     [Parameter] public string UnitPlural { get; set; } = "minutes";
 
-    /// <summary>A stretch of time when a server is idle.</summary>
+    /// <summary>Idle time of a server.</summary>
     private sealed record Gap(double Start, double End);
 
     // Layout in pixels.
@@ -108,7 +107,7 @@
     private const double BarHeight = 34;
     private const double RowHeight = 64;
 
-    /// <summary>Pixels per time unit: about 920 px for the whole run, but never less than 5 px per unit (then the chart scrolls).</summary>
+    /// <summary>Pixels per time unit (min 5, then the chart scrolls).</summary>
     private double Scale
     {
         get
@@ -124,7 +123,7 @@
     private double Width => Math.Ceiling(Left + EndTime * Scale + Right);
     private double Height => TopPadding + Servers * RowHeight;
 
-    /// <summary>The x position (in pixels) of a time.</summary>
+    /// <summary>x position of a time.</summary>
     private double X(double time)
     {
         return Left + time * Scale;
@@ -140,7 +139,7 @@
         return Servers > 1 ? $"Server {server}" : "Server";
     }
 
-    /// <summary>The service boxes of one server, in time order (boxes of zero length are skipped).</summary>
+    /// <summary>Service boxes of one server, in time order.</summary>
     private List<ServiceSegment> BoxesOf(int server)
     {
         var boxes = new List<ServiceSegment>();
@@ -154,7 +153,7 @@
         return boxes.OrderBy(box => box.Start).ToList();
     }
 
-    /// <summary>The gaps between the boxes (and after the last one) when the server is idle.</summary>
+    /// <summary>Idle gaps between the boxes.</summary>
     private List<Gap> IdleGaps(List<ServiceSegment> boxes)
     {
         var gaps = new List<Gap>();
@@ -174,7 +173,7 @@
         return gaps;
     }
 
-    /// <summary>The start and end times of the boxes. A label too close to the previous one is skipped (the end time is always shown).</summary>
+    /// <summary>Time labels; labels too close together are skipped.</summary>
     private List<double> TimeLabels(List<ServiceSegment> boxes)
     {
         var times = new List<double> { 0, EndTime };
@@ -200,7 +199,7 @@
         return labels;
     }
 
-    /// <summary>Box colour: by priority when there are priorities, otherwise two shades of blue.</summary>
+    /// <summary>Box colour (by priority, else blue).</summary>
     private string BoxColor(int customer)
     {
         if (Priorities != null && Priorities.ContainsKey(customer))
@@ -235,7 +234,7 @@
         return Format(value);
     }
 
-    /// <summary>A pixel position with at most 2 decimals.</summary>
+    /// <summary>Number with at most 2 decimals.</summary>
     private static string N(double value)
     {
         return value.ToString("0.##", CultureInfo.InvariantCulture);
