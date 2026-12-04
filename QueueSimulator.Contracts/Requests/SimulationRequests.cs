@@ -20,8 +20,8 @@ public sealed class SimulationProcessDto
     /// <summary>Uniform: b.</summary>
     public double? Maximum { get; set; }
 
-    /// <summary>Gamma: shape k (whole number).</summary>
-    public int? Shape { get; set; }
+    /// <summary>Gamma: shape k (a decimal k is rounded, keeping the same mean).</summary>
+    public double? Shape { get; set; }
 
     /// <summary>Gamma: scale θ.</summary>
     public double? Scale { get; set; }

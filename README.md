@@ -102,7 +102,7 @@ Each invalid input gets a plain message, and nothing is calculated from it.
 | Mean, b, σ, θ (simulator) | above 0, at most 1,000,000 |
 | Poisson λ | above 0, at most 100 |
 | Uniform | 0 ≤ a < b |
-| Gamma k (simulator) | whole number 1–50 |
+| Gamma k (simulator) | above 0, at most 50 (a decimal k is rounded and θ changed so the mean k × θ stays the same) |
 | Priority probabilities | 0–1 each, adding up to 1 |
 | Given priorities | whole numbers 1–9, one per customer |
 

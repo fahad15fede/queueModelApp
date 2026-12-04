@@ -360,3 +360,4 @@ i.key{display:inline-block;flex:none}
 @media(max-width:900px){.charts-grid{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){.chart-head{flex-direction:column;gap:6px}.chart{min-width:400px}}
 
+.gamma-note{margin:-4px 0 10px;color:var(--warn);font-weight:500}

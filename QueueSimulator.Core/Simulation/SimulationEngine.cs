@@ -789,7 +789,31 @@ public sealed class SimulationEngine
 
     private static DistributionSpec Spec(SimulationProcessDto p)
     {
-        return new DistributionSpec(p.Distribution, p.Mean ?? 0, p.StandardDeviation ?? 0, p.Minimum ?? 0, p.Maximum ?? 0, p.Shape ?? 0, p.Scale ?? 0);
+        double shape = p.Shape ?? 0;
+        double scale = p.Scale ?? 0;
+        int k = (int)shape;
+
+        // Gamma with a decimal k: use a whole k and keep the same mean.
+        if (p.Distribution == DistributionKind.Gamma && shape > 0)
+        {
+            var gamma = GammaForSimulation(shape, scale);
+            k = gamma.K;
+            scale = gamma.Theta;
+        }
+
+        return new DistributionSpec(p.Distribution, p.Mean ?? 0, p.StandardDeviation ?? 0, p.Minimum ?? 0, p.Maximum ?? 0, k, scale);
+    }
+
+    /// <summary>Rounds k to a whole number and sets θ = (k × θ) ÷ new k, so the mean stays the same.</summary>
+    public static (int K, double Theta) GammaForSimulation(double k, double theta)
+    {
+        int wholeK = (int)Math.Round(k, MidpointRounding.AwayFromZero);
+        if (wholeK < 1)
+        {
+            wholeK = 1;
+        }
+        double newTheta = k * theta / wholeK;
+        return (wholeK, newTheta);
     }
 
     private static LcgGenerator NewLcgStream(LcgSettings settings, long seed)

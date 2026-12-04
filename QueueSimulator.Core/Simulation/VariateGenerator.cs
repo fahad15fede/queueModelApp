@@ -130,7 +130,7 @@ public static class VariateGenerator
         {
             if (d.Shape < 1 || d.Shape > MaxGammaShape)
             {
-                issues.Add(new ValidationIssueDto("shape", $"Shape k must be a whole number from 1 to {MaxGammaShape}."));
+                issues.Add(new ValidationIssueDto("shape", $"Shape k must be greater than 0 and at most {MaxGammaShape}."));
             }
             if (!(d.Scale > 0))
             {
